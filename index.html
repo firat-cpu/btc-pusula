@@ -62,6 +62,16 @@ svg text{fill:var(--mute);font:12px Archivo,system-ui,sans-serif}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin:14px 0}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:6px}
 </style>
+<style>
+.pfc{display:block;margin-top:14px;padding:14px 16px;border:2px solid var(--ink);border-radius:12px;color:var(--ink);text-decoration:none}
+.pfc .row{justify-content:space-between;align-items:baseline}.pfc .num{font-size:28px}
+.pfc .go{font-weight:700;color:var(--acct)}
+</style>
+<a href="#islemler" class="pfc" id="pfc">
+<div class="small mute">Sanal kasa · TL piyasası</div>
+<div class="row"><span class="num" id="pfv">—</span><span class="num" id="pfp"></span></div>
+<div class="small" id="pfa">Henüz işlem yok.</div>
+</a>
 <div class="chips" id="chips"></div>
 <input id="q" type="search" placeholder="Ara: USDT, BTC…" autocomplete="off">
 <div id="list"><p class="mute" style="padding:20px 0">Piyasa yükleniyor…</p></div>
@@ -92,8 +102,35 @@ svg text{fill:var(--mute);font:12px Archivo,system-ui,sans-serif}
 <svg id="dchart" width="100%" height="300" role="img" aria-label="Fiyat grafiği, destek ve direnç çizgileriyle"></svg>
 <p class="small mute" id="dleg"></p>
 <div class="plan" id="splan"></div>
+<p class="small" id="spos" style="font-weight:700"></p>
 <p class="small" id="sinfo2"></p>
 <p class="small mute">Grafik 1 saatlik mumlardır. Çizgileri Pusula kendisi çizdi. Yatırım tavsiyesi değildir.</p>
+</div>
+</div>
+
+<div id="tsheet" hidden>
+<style>
+#tsheet{position:fixed;inset:0;background:var(--bg);z-index:20;overflow-y:auto;overscroll-behavior:contain}
+#tsheet .in{max-width:760px;margin:0 auto;padding:12px 18px 40px}
+.tr2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:12px 0;border-bottom:1px solid var(--line);width:100%;text-align:start;background:none;border-top:0;border-left:0;border-right:0;min-height:44px;font-weight:400}
+.tr2 b{font-size:17px;font-stretch:112%}.tr2 .v{text-align:end;font-weight:800;font-variant-numeric:tabular-nums}.tr2 small{grid-column:1/3;color:var(--mute);font-size:13px}
+.pill{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:10px;margin-inline-start:6px;vertical-align:2px;color:#fff}
+.pill.h{background:var(--g)}.pill.z{background:var(--r)}.pill.s{background:var(--mute)}
+</style>
+<div class="in">
+<div class="shtop"><button id="tclose" type="button">← Geri</button><b>Sanal işlemler</b></div>
+<div class="duo">
+<div><div class="small mute">Kasa</div><div class="num" id="tv">—</div></div>
+<div><div class="small mute">Kâr / zarar</div><div class="num" id="tp">—</div></div>
+<div><div class="small mute">Doğruluk</div><div class="num" id="ta">—</div><div class="sub" id="tan"></div></div>
+<div><div class="small mute">Açık işlem</div><div class="num" id="to">—</div><div class="sub" id="tf"></div></div>
+</div>
+<p class="small" id="tsig" style="margin-top:12px"></p>
+<p class="small mute">Kurallar: Yeşil ve olası kazancı en az %3 olan fırsatta kasanın %10'u ile alır. Hedefe gelince, zarar-kes seviyesine inince ya da 3 gün dolunca satar. Alışta ve satışta %0,20 komisyon öder. En fazla 8 açık işlem tutar.</p>
+<h3>Açık işlemler</h3>
+<div id="topen"></div>
+<h3>Kapanan işlemler</h3>
+<div id="tclosed"></div>
 </div>
 </div>
 
@@ -608,7 +645,7 @@ const fpc={};
 function fmtP(p){if(p==null||!isFinite(p))return '—';const d=p>=1000?0:p>=100?2:p>=10?3:p>=.1?4:p>=.01?5:8;fpc[d]=fpc[d]||new Intl.NumberFormat('tr-TR',{minimumFractionDigits:Math.min(d,2),maximumFractionDigits:d});return fpc[d].format(p)}
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function loadMarket(){
-  try{const d=await getJSON(MARKET_URL+'?t='+Date.now(),15000);if(d&&Array.isArray(d.pairs)){const first=!MK;MK=d;renderList();if(curSym){if(first)openSheet(curSym);else renderSheet(curSym,false)}}}
+  try{const d=await getJSON(MARKET_URL+'?t='+Date.now(),15000);if(d&&Array.isArray(d.pairs)){const first=!MK;MK=d;renderList();renderPf();if(first&&decodeURIComponent(location.hash.slice(1))==='islemler')openTrades();if(curSym){if(first)openSheet(curSym);else renderSheet(curSym,false)}}}
   catch(e){if(!MK)$('list').innerHTML='<p class="mute" style="padding:20px 0">Piyasa verisi henüz hazır değil. Birkaç dakika sonra tekrar bak.</p>'}
 }
 function renderList(){
@@ -644,6 +681,8 @@ function renderSheet(s,withChart){
   if(st&&st.n)t+=` Bu tür sinyal geçmişte ${st.n} kez çıktı: ${pp(st.w/st.n)} hedefe ulaştı${av(st)}.`;
   if(ps&&ps.n)t+=` Bu çiftte ${ps.n} kez: ${pp(ps.w/ps.n)}${av(ps)}.`;
   $('sinfo2').textContent=t;
+  const o=MK.pf&&MK.pf.pos.find(x=>x.s===p.s);
+  $('spos').innerHTML=o?`Pusula bunu sanal olarak aldı: ${tl(o.tl)}, ${fmtP(o.pBuy)} fiyattan (${dm(o.tBuy)}). Şu an <span class="${p.p>=o.pBuy?'up':'dn'}">${pc((p.p/o.pBuy-1)*100,2)}</span>.`:'';
   if(withChart)drawPair(p);
 }
 async function drawPair(p){
@@ -673,10 +712,35 @@ async function drawPair(p){
   $('dleg').textContent='Yeşil kesikli: destek · Kırmızı kesikli: direnç · Kalın çizgiler: trend çizgileri · Noktalı: şu anki fiyat';
 }
 
+/* ---------- sanal kasa (TL piyasası) ---------- */
+const WHY={hedef:['Hedef','h'],zarar:['Zarar kes','z'],sure:['Süre doldu','s']};
+function pxOf(s){const p=MK&&MK.pairs.find(x=>x.s===s);return p?p.p:null}
+function renderPf(){
+  if(!MK||!MK.pf)return;const P=MK.pf,U=P.sum||{};
+  $('pfv').textContent=tl(U.val!=null?U.val:P.start);
+  const pl=U.plPct||0;$('pfp').textContent=pc(pl,2);$('pfp').className='num '+(pl>0?'up':pl<0?'dn':'');
+  $('pfa').innerHTML=(U.n?`Doğruluk: <b>${pp(U.w/U.n)}</b> (${U.w}/${U.n} işlem kârlı)`:'Doğruluk: henüz kapanan işlem yok')+` · Açık: ${U.open||0} · <span class="go">İşlemleri gör ›</span>`;
+  if(!$('tsheet').hidden)renderTrades();
+}
+function renderTrades(){
+  const P=MK.pf,U=P.sum||{};
+  $('tv').textContent=tl(U.val!=null?U.val:P.start);
+  $('tp').textContent=`${(U.pl||0)>=0?'+':'−'}${tl(Math.abs(U.pl||0))}`;$('tp').className='num '+((U.pl||0)>0?'up':(U.pl||0)<0?'dn':'');
+  $('ta').textContent=U.n?pp(U.w/U.n):'—';$('tan').textContent=U.n?`${U.w}/${U.n} işlem kârlı`:'kapanan işlem yok';
+  $('to').textContent=U.open||0;$('tf').textContent=`ödenen komisyon ${tl(P.fees||0)}`;
+  const G=MK.sig;$('tsig').innerHTML=G&&G.n?`Sinyal doğruluğu (geçmiş test + canlı, ${nf.format(G.n)} sinyal): <b>${pp(G.w/G.n)}</b> hedefe ulaştı, ortalama ${pc(G.avg||0,2)}.`:'';
+  $('topen').innerHTML=P.pos.length?P.pos.slice().reverse().map(o=>{const now=pxOf(o.s)||o.last,r=(now/o.pBuy-1)*100;return `<button class="tr2" type="button" data-s="${esc(o.s)}"><b>${esc(o.b)}<span class="mute" style="font-weight:600">/TRY</span></b><span class="v ${r>=0?'up':'dn'}">${pc(r,2)}</span><small>${tl(o.tl)} · alış ${fmtP(o.pBuy)} · şimdi ${fmtP(now)} · ${dm(o.tBuy)}<br>Hedef ${fmtP(o.tgt)} · zarar kes ${fmtP(o.stop)}</small></button>`}).join(''):'<p class="mute small">Şu an açık işlem yok. Uygun fırsat bekleniyor.</p>';
+  $('tclosed').innerHTML=P.closed.length?P.closed.slice().reverse().map(c=>{const w=WHY[c.why]||['',''];return `<button class="tr2" type="button" data-s="${esc(c.s)}"><b>${esc(c.b)}<span class="mute" style="font-weight:600">/TRY</span><span class="pill ${w[1]}">${w[0]}</span></b><span class="v ${c.pl>0?'up':'dn'}">${c.pl>=0?'+':'−'}${tl(Math.abs(c.pl))}</span><small>${pc(c.plPct,2)} · ${tl(c.tl)} · alış ${fmtP(c.pBuy)} → satış ${fmtP(c.pSell)}<br>${dm(c.tBuy)} → ${dm(c.tSell)}</small></button>`}).join(''):'<p class="mute small">Henüz kapanan işlem yok.</p>';
+}
+function openTrades(){if(!MK)return;$('tsheet').hidden=false;document.body.style.overflow='hidden';renderTrades()}
+function closeTrades(){$('tsheet').hidden=true;if($('sheet').hidden)document.body.style.overflow=''}
+
 /* ---------- olaylar ---------- */
 $('exr').addEventListener('click',loadAsks);
 $('chips').addEventListener('click',e=>{const b=e.target.closest('button[data-f]');if(!b)return;filt=b.dataset.f;renderList()});
 $('q').addEventListener('input',renderList);
+$('tclose').addEventListener('click',()=>{if(location.hash==='#islemler')history.back();else closeTrades()});
+$('tsheet').addEventListener('click',e=>{const b=e.target.closest('.tr2');if(b)location.hash=b.dataset.s});
 $('more').addEventListener('click',()=>{showAll=true;renderList()});
 $('list').addEventListener('click',e=>{const b=e.target.closest('.pr');if(b)location.hash=b.dataset.s});
 $('close').addEventListener('click',()=>{if(decodeURIComponent(location.hash.slice(1))===curSym)history.back();else closeSheet()});
@@ -684,6 +748,7 @@ function route(){
   const h=decodeURIComponent(location.hash.slice(1)),btc=h==='btc';
   $('vP').hidden=btc;$('vB').hidden=!btc;
   $('tP').setAttribute('aria-current',btc?'false':'page');$('tB').setAttribute('aria-current',btc?'page':'false');
+  if(h==='islemler')openTrades();else closeTrades();
   if(/^[A-Z0-9]+TRY$/.test(h)){if(MK)openSheet(h);else curSym=h}else if(curSym)closeSheet();
   if(btc&&S)render();
 }

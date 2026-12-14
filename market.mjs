@@ -10,7 +10,10 @@ const NOTE_COOL = 6 * H;       // aynı çift için bildirim arası
 const FEE = 0.004;
 const GOOD = 3;                // bildirim için en az olası kazanç (%)
 const HIGH = 10;               // kuruşluk (1 TL altı) çiftleri göstermek için en az olası kazanç (%)
-const MIN_RR = 1.5;            // olası kazanç / olası kayıp             // alış + satış komisyonu (yaklaşık %0,2 + %0,2)
+const MIN_RR = 1.5;            // olası kazanç / olası kayıp
+// sanal kasa (TL piyasası)
+const PF_START = 10000, PF_SLOT = 0.10, PF_MAX = 8, TFEE = 0.002, RE_BUY = 6 * H;
+function pfValue(pf, px) { return pf.cash + pf.pos.reduce((a, p) => a + p.qty * (px[p.s] != null ? px[p.s] : p.last), 0) }             // alış + satış komisyonu (yaklaşık %0,2 + %0,2)
 
 const nfCache = {};
 export function fmtP(p) {
@@ -132,6 +135,7 @@ export function analyze(K, cur, qv, stats) {
   }
   if (r.tgt == null && r.col !== 'r') r.tgt = R1 > cur ? R1 : R2;
   if (r.stop == null && r.buy != null) r.stop = Math.min(r.buy, S1) - 0.8 * a;
+  r.raw = r.col;
   // öğrenme: bu kurulum geçmişte komisyon sonrası kâr ettirmediyse yeşili sarıya çek
   const st = stats && stats[r.setup];
   if (r.col === 'g' && st && st.n >= 20 && st.ret / st.n - FEE <= 0) {
@@ -184,7 +188,11 @@ export async function runMarket({ bnGet, prev, notify, log, bnName }) {
   log('TL çiftleri:', T.length);
   const firstBT = !M.bt;
   const limit = firstBT ? 1000 : 400;
+  const prevRaw = (prev && prev.rawG) || {};
   const prevCol = {}; if (prev && prev.pairs) for (const p of prev.pairs) prevCol[p.s] = p.col;
+  M.rawG = {};
+  const px = {}; for (const x of T) px[x.s] = x.p;
+  M.pf = (prev && prev.pf) || { start: PF_START, cash: PF_START, t0: now, pos: [], closed: [], fees: 0, seq: 0, lastClose: {} };
   const Kmap = {};
   // mumları 8'erli gruplar halinde çek
   for (let k = 0; k < T.length; k += 8) {
@@ -213,7 +221,7 @@ export async function runMarket({ bnGet, prev, notify, log, bnName }) {
   }
   M.open = still; M.hist = M.hist.slice(-200);
   // her çifti analiz et
-  const notes = []; let hidden = 0;
+  const notes = [], cands = []; let hidden = 0;
   for (const x of T) {
     const K = Kmap[x.s];
     const r = K && K.length >= 120 ? analyze(K.slice(-400), x.p, x.qv, M.stats) : null;
@@ -223,6 +231,13 @@ export async function runMarket({ bnGet, prev, notify, log, bnName }) {
     const gain = r.tgt != null && entry ? (r.tgt / entry - 1) * 100 : null;
     const risk = r.stop != null && entry ? (1 - r.stop / entry) * 100 : null;
     const rrr = gain != null && risk > 0 ? gain / risk : null;
+    // öğrenme için her ham yeşil sinyali takip et (temkinliye çekilenler dahil)
+    if (r.raw === 'g') {
+      M.rawG[x.s] = 1;
+      if (!prevRaw[x.s] && r.tgt > x.p && r.stop < x.p && !M.open.some(o => o.s === x.s)) M.open.push({ s: x.s, setup: r.setup, t: now, entry: x.p, tgt: r.tgt, stop: r.stop });
+    }
+    const good = r.col === 'g' && gain != null && gain >= GOOD && rrr != null && rrr >= MIN_RR && (x.p >= 1 || gain >= HIGH) && r.tgt > x.p && r.stop < x.p;
+    if (good && x.qv >= 5e6) cands.push({ x, r, gain, risk });
     // kuruşluk çiftler: sadece olası kazanç yüksekse göster
     if (x.p < 1 && !((r.col === 'g' || r.col === 'y') && gain != null && gain >= HIGH)) { hidden++; continue }
     if (r.setup === 'hacim') { M.pairs.push({ ...row, col: 'r', setup: 'hacim', lbl: r.lbl, why: r.why }); continue }
@@ -233,21 +248,55 @@ export async function runMarket({ bnGet, prev, notify, log, bnName }) {
       buy: rr(r.buy), brk: rr(r.brk), tgt: rr(r.tgt), stop: rr(r.stop),
       lv: { s1: rr(r.lv.s1), s2: rr(r.lv.s2), r1: rr(r.lv.r1), r2: rr(r.lv.r2) }, tl: r.tl,
       st: gs ? { n: gs.n, w: gs.w, avg: +(gs.ret / gs.n * 100).toFixed(2) } : null, pst: ps ? { n: ps.n, w: ps.w, avg: +(ps.ret / ps.n * 100).toFixed(2) } : null });
-    if (r.col === 'g' && prevCol[x.s] !== 'g') {
-      if (r.tgt > x.p && r.stop < x.p && !M.open.some(o => o.s === x.s)) M.open.push({ s: x.s, setup: r.setup, t: now, entry: x.p, tgt: r.tgt, stop: r.stop });
-      const good = gain != null && gain >= GOOD && rrr != null && rrr >= MIN_RR && (x.p >= 1 || gain >= HIGH);
-      if (good && x.qv >= 5e6 && (!M.noted[x.s] || now - M.noted[x.s] > NOTE_COOL)) notes.push({ x, r, gain, risk });
-    }
   }
+  // ---- sanal kasa: önce satışlar (hedef / zarar kes / süre), sonra yeni alımlar
+  const pf = M.pf, keep = [];
+  for (const p of pf.pos) {
+    const K = Kmap[p.s] || [], cur = px[p.s], startT = Math.floor(p.tBuy / H) * H + H;
+    let ex = null;
+    for (const k of K) {
+      if (k.t < startT) continue;
+      if (k.l <= p.stop) { ex = { price: p.stop, why: 'zarar', t: Math.min(now, k.t + H) }; break }
+      if (k.h >= p.tgt) { ex = { price: p.tgt, why: 'hedef', t: Math.min(now, k.t + H) }; break }
+    }
+    if (!ex && cur != null) { if (cur <= p.stop) ex = { price: cur, why: 'zarar', t: now }; else if (cur >= p.tgt) ex = { price: cur, why: 'hedef', t: now } }
+    if (!ex && now - p.tBuy >= HOLD * H && cur != null) ex = { price: cur, why: 'sure', t: now };
+    if (!ex) { if (cur != null) p.last = cur; keep.push(p); continue }
+    const gross = p.qty * ex.price, fee = gross * TFEE, pl = gross - fee - p.tl;
+    pf.cash += gross - fee; pf.fees += fee; pf.lastClose[p.s] = now;
+    pf.closed.push({ id: p.id, s: p.s, b: p.b, setup: p.setup, tBuy: p.tBuy, pBuy: p.pBuy, tl: +p.tl.toFixed(2), tgt: p.tgt, stop: p.stop, tSell: ex.t, pSell: ex.price, why: ex.why, pl: +pl.toFixed(2), plPct: +(pl / p.tl * 100).toFixed(2) });
+    log('sanal satış:', p.b, ex.why, pl.toFixed(2), 'TL');
+  }
+  pf.pos = keep; pf.closed = pf.closed.slice(-300);
+  for (const k of Object.keys(pf.lastClose)) if (now - pf.lastClose[k] > 2 * RE_BUY) delete pf.lastClose[k];
+  const bought = {};
+  cands.sort((a, b) => b.gain - a.gain);
+  for (const { x, r, gain } of cands) {
+    if (pf.pos.length >= PF_MAX) break;
+    if (pf.pos.some(p => p.s === x.s) || (pf.lastClose[x.s] && now - pf.lastClose[x.s] < RE_BUY)) continue;
+    const amt = Math.min(pf.cash, pfValue(pf, px) * PF_SLOT); if (amt < 100) break;
+    const fee = amt * TFEE;
+    pf.cash -= amt; pf.fees += fee;
+    pf.pos.push({ id: ++pf.seq, s: x.s, b: x.b, setup: r.setup, tBuy: now, pBuy: x.p, tl: amt, qty: (amt - fee) / x.p, tgt: r.tgt, stop: r.stop, gain: +gain.toFixed(2), last: x.p });
+    bought[x.s] = amt;
+    log('sanal alım:', x.b, amt.toFixed(2), 'TL @', x.p);
+    if (!M.noted[x.s] || now - M.noted[x.s] > NOTE_COOL) notes.push({ x, r, gain, risk: (1 - r.stop / x.p) * 100 });
+  }
+  // alınamayan (kasa dolu) ama yeni yeşile dönen iyi fırsatlar için de haber ver
+  for (const c of cands) if (!bought[c.x.s] && prevCol[c.x.s] !== 'g' && (!M.noted[c.x.s] || now - M.noted[c.x.s] > NOTE_COOL) && !notes.some(n => n.x.s === c.x.s)) notes.push({ x: c.x, r: c.r, gain: c.gain, risk: c.risk });
+  const val = pfValue(pf, px), cl = pf.closed, wins = cl.filter(c => c.pl > 0).length;
+  pf.sum = { val: +val.toFixed(2), pl: +(val - pf.start).toFixed(2), plPct: +((val / pf.start - 1) * 100).toFixed(2), n: cl.length, w: wins, open: pf.pos.length };
+  let sn = 0, sw = 0, sr = 0; for (const v of Object.values(M.stats)) { sn += v.n; sw += v.w; sr += v.ret }
+  M.sig = { n: sn, w: sw, avg: sn ? +(sr / sn * 100).toFixed(2) : null };
   for (const k of Object.keys(M.noted)) if (now - M.noted[k] > 7 * 24 * H) delete M.noted[k];
   // bildirimler (en çok 3)
   notes.sort((a, b) => b.gain - a.gain);
   for (const { x, r, gain, risk } of notes.slice(0, 3)) {
     M.noted[x.s] = now;
-    await notify(`${x.b}/TRY: olası kazanç +%${gain.toFixed(1).replace('.', ',')}`, `Fiyat: ${fmtP(x.p)} TL\n${r.why}\nSatış hedefi: ${fmtP(r.tgt)} (+%${gain.toFixed(1).replace('.', ',')})\nZarar kes: ${fmtP(r.stop)} (−%${risk.toFixed(1).replace('.', ',')})\nYatırım tavsiyesi değildir.`, ['green_circle']);
+    await notify(`${x.b}/TRY: olası kazanç +%${gain.toFixed(1).replace('.', ',')}`, `Fiyat: ${fmtP(x.p)} TL\n${r.why}\nSatış hedefi: ${fmtP(r.tgt)} (+%${gain.toFixed(1).replace('.', ',')})\nZarar kes: ${fmtP(r.stop)} (−%${risk.toFixed(1).replace('.', ',')})` + (bought[x.s] ? `\nPusula sanal olarak ${Math.round(bought[x.s])} TL'lik aldı.` : '') + `\nYatırım tavsiyesi değildir.`, ['green_circle']);
   }
   M.hidden = hidden;
   const cnt = { g: 0, y: 0, r: 0 }; for (const p of M.pairs) if (cnt[p.col] != null) cnt[p.col]++;
-  log('renkler:', JSON.stringify(cnt), 'açık sinyal:', M.open.length);
+  log('renkler:', JSON.stringify(cnt), 'açık sinyal:', M.open.length, 'sanal kasa:', JSON.stringify(pf.sum));
   return M;
 }
