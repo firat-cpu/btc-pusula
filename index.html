@@ -145,7 +145,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
 <h3>Türk primi</h3>
 <div class="num prem" id="tprem">—</div>
 <p class="small" id="tpremt"></p>
-<h3>Binance TR mi, BtcTurk mu?</h3>
+<h3 id="tcmph">Binance mi, BtcTurk mu?</h3>
 <div class="cmp" id="tcmp"></div>
 <p id="tcmpw" style="margin-top:10px"></p>
 <h3>Ne anlama geliyor?</h3>
@@ -456,8 +456,9 @@ function renderTL(){
   const bnCost=bnAsk?bnAsk*(1+bnF):null,btCost=btAsk?btAsk*(1+btF):null;
   const btQ=Bt.q24,bnQ=B.q24,btBp=Bt.flow&&Bt.flow.bp,btSp=Bt.book&&Bt.book.spread,btImb=Bt.book&&Bt.book.imb;
   const rows=[['Alış fiyatı',bnAsk,btAsk,v=>tl(v),'lo'],['Komisyon dahil maliyet',bnCost,btCost,v=>tl(v),'lo'],['Alış-satış farkı',K&&K.spread,btSp,v=>fp(v),'lo'],['24 saat TL hacim',bnQ,btQ,v=>mn(v),'hi'],['Alıcı baskısı',bp,btBp,v=>pp(v),''],['Defter dengesi',K&&K.imb,btImb,v=>(v>=0?'alış ':'satış ')+pp(Math.abs(v)),'']];
-  $('tcmp').innerHTML='<div class="h"></div><div class="h">Binance TR</div><div class="h">BtcTurk</div>'+rows.map(([n,a,b,f,best])=>{const ok=a!=null&&b!=null&&isFinite(a)&&isFinite(b);const wa=ok&&best&&(best==='lo'?a<b:a>b),wb=ok&&best&&(best==='lo'?b<a:b>a);return `<div>${n}</div><div class="${wa?'w':''}">${a!=null&&isFinite(a)?f(a):'—'}</div><div class="${wb?'w':''}">${b!=null&&isFinite(b)?f(b):'—'}</div>`}).join('');
-  if(bnCost&&btCost){const cheap=bnCost<=btCost?'Binance TR':'BtcTurk',d=Math.abs(bnCost/btCost-1)*100,save=Math.abs(bnCost-btCost)/((bnCost+btCost)/2)*10000;
+  const bnN=B.name||'Binance';$('tcmph').textContent=`${bnN} mi, BtcTurk mu?`;
+  $('tcmp').innerHTML=`<div class="h"></div><div class="h">${bnN}</div><div class="h">BtcTurk</div>`+rows.map(([n,a,b,f,best])=>{const ok=a!=null&&b!=null&&isFinite(a)&&isFinite(b);const wa=ok&&best&&(best==='lo'?a<b:a>b),wb=ok&&best&&(best==='lo'?b<a:b>a);return `<div>${n}</div><div class="${wa?'w':''}">${a!=null&&isFinite(a)?f(a):'—'}</div><div class="${wb?'w':''}">${b!=null&&isFinite(b)?f(b):'—'}</div>`}).join('');
+  if(bnCost&&btCost){const cheap=bnCost<=btCost?bnN:'BtcTurk',d=Math.abs(bnCost/btCost-1)*100,save=Math.abs(bnCost-btCost)/((bnCost+btCost)/2)*10000;
     $('tcmpw').innerHTML=`Şu an almak için daha ucuz: <b class="up">${cheap}</b>. Komisyon dahil fark ${fp(d)}; 10.000 TL'lik alımda yaklaşık ${tl(save)}.`}
   else $('tcmpw').textContent=btAsk?'':'BtcTurk verisi bu saat alınamadı.';
   // yorumlar

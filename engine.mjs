@@ -62,7 +62,7 @@ async function bnGet(path) {
   throw err || new Error('binance yok');
 }
 let bnType = null;
-const bnName = () => (bnOk && bnOk.h.includes('binance.me')) || bnType === 1 ? 'Binance TR' : 'Binance';
+const bnName = () => (bnOk && bnOk.h.includes('binance.me')) || bnType === 1 ? 'Binance TR' : (process.env.BN_LABEL || 'Binance');
 async function checkBnType() {
   try {
     const d = await getJSON('https://www.binance.tr/open/v1/common/symbols');
@@ -108,7 +108,7 @@ const SOURCES = {
     return a.filter(x => x.t >= start);
   }
 };
-const SRC_NAMES = { binance: 'Binance TR', btcturk: 'BtcTurk', coingecko: 'CoinGecko' };
+const SRC_NAMES = { binance: 'Binance', btcturk: 'BtcTurk', coingecko: 'CoinGecko' };
 async function klines(start, prefer) {
   const order = [prefer, 'binance', 'btcturk', 'coingecko'].filter((v, i, a) => v && a.indexOf(v) === i);
   for (const id of order) {
@@ -369,7 +369,7 @@ async function main() {
   }
   try { S.tl = await tlMarket(Kall) } catch (e) { log('TL analizi hatası:', e.message) }
   if (S.bt) S.bt.tr = S.bt.tr.slice(-60);
-  S.updated = Date.now(); S.srcName = SRC_NAMES[S.src] || S.src; S.topic = CFG.topic;
+  S.updated = Date.now(); S.srcName = S.src === 'binance' ? bnName() : (SRC_NAMES[S.src] || S.src); S.topic = CFG.topic;
   fs.writeFileSync(FILE, JSON.stringify(S));
   log('kaydedildi', (fs.statSync(FILE).size / 1024).toFixed(1) + ' KB', 'tahmin1', S.tot, 'tahmin24', S.tot24, 'işlem', S.live.n);
   if (firstRun) await notify('BTC Pusula bulutta çalışıyor', 'Kurulum tamam. Her saat kendisi tahmin yapıp öğrenecek. Sanal alım veya satış olunca buraya bildirim gelecek.', ['rocket']);
