@@ -76,7 +76,8 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
 <p>Süre dolunca gerçek fiyata bakar. Doğru çıkan göstergeye daha çok güvenir, yanlış çıkana daha az.</p>
 <p>Tahmine göre sanal parayla alır veya satar. Komisyonu da öder, tıpkı gerçekteki gibi.</p>
 <p>24 saatlik tahminlerde isabeti %52'nin altındaysa alım yapmaz, sadece tahmin edip öğrenir. Böylece boşuna komisyon ödemez.</p>
-<p>Bulutta her saat kendisi çalışır. Telefonun kapalı olsa bile. Sanal alım veya satış olunca telefonuna bildirim gelir.</p>
+<p>Bulutta her 10 dakikada piyasayı kontrol eder ve gerekirse sanal işlem yapar. Telefonun kapalı olsa bile. Öğrenme her saat, kapanan saatten yapılır.</p>
+<p>İki işlem arasında en az 30 dakika bekler. Böylece komisyona boğulmaz.</p>
 </details>
 </section>
 
@@ -124,6 +125,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
 <h2>TL piyasası</h2>
 <p class="small mute" id="tlsub">Binance TR · BTC/TL</p>
 <p class="lead" id="tlhead">Veriler bekleniyor…</p>
+<p class="small" id="tl10" style="margin:-4px 0 12px"></p>
 <div class="duo">
 <div><div class="small mute">Alıcı baskısı · 1 saat</div><div class="num" id="tbp1">—</div><div class="sub" id="tbp24"></div></div>
 <div><div class="small mute">TL hacim · 1 saat</div><div class="num" id="tq1">—</div><div class="sub" id="tqx"></div></div>
@@ -315,7 +317,7 @@ function status(txt,cls){$('status').textContent=txt;$('dot').className='dot '+(
 function showStatus(){
   if(!S)return;
   const age=(Date.now()-S.updated)/60000;
-  if(age>150)status(`Bulut ${Math.round(age/60)} saattir güncellemedi · son ${dm(S.updated)}`,'err');
+  if(age>45)status(`Bulut ${age>90?Math.round(age/60)+' saattir':Math.round(age)+' dakikadır'} güncellemedi · son ${dm(S.updated)}`,'err');
   else status(`Bulutta 7/24 çalışıyor · son güncelleme ${hm(S.updated)} · ${S.srcName||''} verisi`,'on');
 }
 async function loadState(){
@@ -353,12 +355,12 @@ function render(){
   renderPred(px);renderKasa(px);renderTL();drawChart(px);renderKarne();renderHours();renderBt();renderTrades();renderSet();renderEx();
 }
 function renderPred(px){
-  const P=S.pend;if(!P)return;
+  const P=(S.now&&S.pend&&S.now.t>S.pend.t)?S.now:S.pend;if(!P)return;
   const show=(a,b,v)=>{const u=v>=.5;$(a).textContent=pp(u?v:1-v);$(a).className='num big '+(u?'up':'dn');$(b).textContent=u?'yükselir':'düşer';$(b).className='num hd '+(u?'up':'dn')};
   show('p1','d1',P.p);show('p24','d24',P.p24);
   const p=P.p24;
-  const due=P.t+2*H+10*60000,min=Math.max(0,Math.round((due-Date.now())/60000));
-  $('pcount').textContent=min>0?`Yeni tahmin yaklaşık ${hm(due)}'da · ${min} dk sonra`:'Yeni tahmin birazdan gelecek';
+  const nx=S.updated+10*60000,min=Math.round((nx-Date.now())/60000);
+  $('pcount').textContent=`Son kontrol ${hm(S.updated)} · sonraki kontrol ${min>0?'yaklaşık '+min+' dk sonra':'birazdan'}`;
   $('needle').style.left=clamp(50+(p-.5)*400,2,98)+'%';
   const L=S.live,val=L.tl+L.btc*px,cur=val>0?L.btc*px/val:0,tg=tgtOf(p,cur);
   const chip=$('chip');let txt,cl,act;const a2=acc24(500)||0;
@@ -424,6 +426,7 @@ function renderTL(){
   $('tlsub').textContent=`${B.name||'Binance TR'} · BTC/TL`+(B.t?` · ${hm(B.t)}–${hm(B.t+H)} saati`:'');
   const bp=B.bp1!=null?B.bp1:(F&&F.bp);
   if(bp!=null){const up=bp>=.5;$('tlhead').innerHTML=`${Math.abs(bp-.5)<.02?'Alıcı ve satıcılar dengede':up?'<span class="up">Alıcılar baskın</span>':'<span class="dn">Satıcılar baskın</span>'}: son saatte TL hacminde alımın payı ${pp(bp)}.`}
+  const f10=B.flow10;$('tl10').innerHTML=f10&&f10.bp!=null?`Son 10 dakika: <b class="${f10.bp>=.52?'up':f10.bp<=.48?'dn':''}">alım payı ${pp(f10.bp)}</b> · ${nf.format(f10.n)} işlem · ${mn(f10.bTL+f10.sTL)}`:'';
   const setN=(id,v,cls)=>{$(id).textContent=v;if(cls!==undefined)$(id).className='num '+cls};
   setN('tbp1',bp!=null?pp(bp):'—',bp==null?'':bp>=.52?'up':bp<=.48?'dn':'');
   $('tbp24').textContent=B.bp24!=null?`24 saat: ${pp(B.bp24)}`:'';
@@ -532,7 +535,7 @@ function renderEx(){
 $('exr').addEventListener('click',loadAsks);
 $('copyT').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(S&&S.topic||'');$('copyT').textContent='Kopyalandı'}catch(e){$('copyT').textContent='Elle kopyala'}setTimeout(()=>$('copyT').textContent='Kopyala',2500)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
-setInterval(()=>refresh(),300000);
+setInterval(()=>refresh(),180000);
 setInterval(()=>{if(S){showStatus();renderPred(curPx())}},30000);
 const ro=new ResizeObserver(()=>{if(S){drawChart(curPx());renderKarne()}});ro.observe($('chart'));
 refresh(true);

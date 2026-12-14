@@ -169,8 +169,10 @@ const acc = n => accOf(S.preds, n), acc24 = n => accOf(S.preds24, n);
 const BUY = .55, SELL = .47, GATE = .52;
 const gateOk = () => { const a = acc24(500); return S.preds24.length >= 200 && a != null && a >= GATE };
 function tgtOf(p, cur) { const m = maxA(); if (p >= BUY && gateOk()) return Math.max(cur, clamp((p - BUY) / .07, .3, 1) * m); if (p <= SELL) return 0; return cur }
+const COOL = 30 * 60000; // iki işlem arası en az 30 dk
 function decide(P, p, price, t) {
   const val = P.tl + P.btc * price; if (val <= 0) return;
+  if (P.tr.length && t - P.tr[P.tr.length - 1][0] < COOL) return;
   const cur = P.btc * price / val, tg = tgtOf(p, cur), f = exOf(S.set.ex).tk / 100;
   if (tg === 0 && P.btc * price > 1) { const b = P.btc, g = b * price, fe = g * f; P.btc = 0; P.tl += g - fe; P.fees += fe; P.tr.push([t, 0, price, g, +p.toFixed(4)]) }
   else if (tg - cur >= .3 * maxA()) { const a = Math.min((tg - cur) * val, P.tl); if (a < 10) return; const fe = a * f; P.tl -= a; P.btc += (a - fe) / price; P.fees += fe; P.tr.push([t, 1, price, a, +p.toFixed(4)]) }
@@ -245,8 +247,8 @@ function bookStats(bids, asks) {
   const wall = L => { let m = null; for (const x of L) if (Math.abs(x[0] / mid - 1) <= .02 && (!m || x[0] * x[1] > m[0] * m[1])) m = x; return m ? { p: m[0], tl: m[0] * m[1], d: (m[0] / mid - 1) * 100 } : null };
   return { mid, bid: B[0][0], ask: A[0][0], spread, b1, a1, b05, a05, imb: (b1 + a1) > 0 ? (b1 - a1) / (b1 + a1) : 0, bw: wall(B), aw: wall(A) };
 }
-async function bnAgg(T) {
-  const out = [], end = T + H - 1; let fromId = null, pages = 0;
+async function bnAgg(T, end = T + H - 1) {
+  const out = []; let fromId = null, pages = 0;
   for (; pages < 25; pages++) {
     const q = fromId == null ? `/aggTrades?symbol=${SYM}&startTime=${T}&endTime=${end}&limit=1000` : `/aggTrades?symbol=${SYM}&fromId=${fromId}&limit=1000`;
     const d = await bnGet(q); if (!Array.isArray(d) || !d.length) break;
@@ -289,9 +291,15 @@ async function tlMarket(K) {
   } else M.errs.push('Binance mum verisi detay içermiyor');
   // 2) son saatin işlemleri: büyüklüğe göre alım-satım
   if (last) {
-    try { const a = await bnAgg(last.t); if (a.list.length) { M.bn = M.bn || { name: bnName(), t: last.t }; M.bn.flow = flow(a.list); M.bn.flowFull = a.full } }
+    const prev = S.tl && S.tl.bn && S.tl.bn.t === last.t && S.tl.bn.flow ? S.tl.bn : null;
+    if (prev) { M.bn = M.bn || { name: bnName(), t: last.t }; M.bn.flow = prev.flow; M.bn.flowFull = prev.flowFull }
+    else try { const a = await bnAgg(last.t); if (a.list.length) { M.bn = M.bn || { name: bnName(), t: last.t }; M.bn.flow = flow(a.list); M.bn.flowFull = a.full } }
     catch (e) { M.errs.push('Binance işlem listesi: ' + e.message) }
   }
+  try {
+    const now = Date.now(), a = await bnAgg(now - 10 * 60000, now);
+    if (a.list.length) { M.bn = M.bn || { name: bnName() }; M.bn.flow10 = flow(a.list); M.bn.flow10Full = a.full }
+  } catch (e) { M.errs.push('Binance son 10 dk: ' + e.message) }
   // 3) emir defteri
   try { const d = await bnGet(`/depth?symbol=${SYM}&limit=500`); if (d && d.bids) { M.bn = M.bn || { name: bnName() }; M.bn.book = bookStats(d.bids, d.asks) } }
   catch (e) { M.errs.push('Binance emir defteri: ' + e.message) }
@@ -321,14 +329,27 @@ async function tlMarket(K) {
   }
   M.hist = old.slice(-168);
   if (M.errs.length) log('TL analizi uyarıları:', M.errs.join(' | '));
-  log('TL analizi:', JSON.stringify({ bp1: M.bn && M.bn.bp1, flowN: M.bn && M.bn.flow && M.bn.flow.n, book: !!(M.bn && M.bn.book), prem: M.prem && M.prem.btc, bt: !!M.bt, bn: bnName() }));
+  log('TL analizi:', JSON.stringify({ bp1: M.bn && M.bn.bp1, flowN: M.bn && M.bn.flow && M.bn.flow.n, f10: M.bn && M.bn.flow10 && [M.bn.flow10.n, +(M.bn.flow10.bp || 0).toFixed(3)], book: !!(M.bn && M.bn.book), prem: M.prem && M.prem.btc, bt: !!M.bt, bn: bnName() }));
   return M;
+}
+
+/* ---------- 10 dakikalık ara kontrol ---------- */
+// Açık (bitmemiş) saatlik mumu, geçen süreye göre hacmi ölçekleyerek kullanır.
+// Öğrenme yalnızca kapanmış saatlerden yapılır; bu kontrol sadece güncel tahmin ve karar içindir.
+function nowSnap(K) {
+  const open = K[K.length - 1];
+  if (!open || open.t + H <= Date.now() - 5000 || open.t !== S.last + H) return null;
+  const el = Math.max(5, (Date.now() - open.t) / 60000), f = 60 / el;
+  const Kx = K.slice(0, -1).concat([{ ...open, v: open.v * f, q: (open.q || 0) * f, n: (open.n || 0) * f, tb: (open.tb || 0) * f }]);
+  if (Kx.length < 81) return null;
+  const I = ind(Kx), i = Kx.length - 1, x = feats(Kx, I, i);
+  return { t: Date.now(), ct: open.t, p: predict(S.m, x), p24: predict(S.m24, x), x: x.map(v => +v.toFixed(5)), c: open.c, mins: Math.round(el) };
 }
 
 /* ---------- ana akış ---------- */
 async function main() {
   try { S = JSON.parse(fs.readFileSync(FILE, 'utf8')) } catch { S = null }
-  let firstRun = false, Kall = [];
+  let firstRun = false, Kall = [], before = 0, wasReady = false;
   if (!S || S.v !== 3) {
     firstRun = true; S = fresh();
     const { K, src } = await klines(Date.now() - 3000 * H); Kall = K;
@@ -343,12 +364,17 @@ async function main() {
     S.set.risk = CFG.risk; S.set.ex = CFG.ex;
     const { K, src } = await klines(Math.max(S.last - 170 * H, Date.now() - 3000 * H), S.src); Kall = K;
     if (K.length && K[0].t > S.last) S.pend = null;
-    const before = S.live.n, wasReady = !!S.ready;
+    before = S.live.n; wasReady = !!S.ready;
     const n = proc(K); S.src = src;
     const m = new Map((S.chart || []).map(q => [q[0], q]));
     for (const k of K) if (k.t <= S.last) m.set(k.t, [k.t, k.c, k.o]);
     S.chart = [...m.values()].sort((a, b) => a[0] - b[0]).slice(-80);
     log('işlenen yeni saat:', n, 'kaynak', src);
+  }
+  // 10 dakikalık ara kontrol: güncel tahmin + gerekirse sanal işlem
+  const snap = nowSnap(Kall); S.now = snap;
+  if (snap && S.live) { decide(S.live, snap.p24, snap.c, snap.t); log('ara kontrol:', snap.mins, 'dk, p1', snap.p.toFixed(3), 'p24', snap.p24.toFixed(3)) }
+  if (!firstRun) {
     const newTr = S.live.tr.slice(Math.max(0, S.live.tr.length - (S.live.n - before)));
     for (const q of newTr.slice(-3)) {
       const buy = q[1] === 1, conf = buy ? q[4] : 1 - q[4];
@@ -364,6 +390,6 @@ async function main() {
   S.updated = Date.now(); S.srcName = S.src === 'binance' ? bnName() : (SRC_NAMES[S.src] || S.src); S.topic = CFG.topic;
   fs.writeFileSync(FILE, JSON.stringify(S));
   log('kaydedildi', (fs.statSync(FILE).size / 1024).toFixed(1) + ' KB', 'tahmin1', S.tot, 'tahmin24', S.tot24, 'işlem', S.live.n);
-  if (firstRun) await notify('BTC Pusula bulutta çalışıyor', 'Kurulum tamam. Her saat kendisi tahmin yapıp öğrenecek. Sanal alım veya satış olunca buraya bildirim gelecek.', ['rocket']);
+  if (firstRun) await notify('BTC Pusula bulutta çalışıyor', 'Kurulum tamam. Her 10 dakikada piyasayı kontrol edecek, her saat öğrenecek. Sanal alım veya satış olunca buraya bildirim gelecek.', ['rocket']);
 }
 main().catch(e => { console.error('HATA:', e.message); process.exit(1) });

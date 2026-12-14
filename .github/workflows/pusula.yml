@@ -2,7 +2,7 @@ name: BTC Pusula
 
 on:
   schedule:
-    - cron: '7 * * * *'   # her saat başı (saatin 7. dakikasında)
+    - cron: '3-59/10 * * * *'   # her 10 dakikada bir (3, 13, 23... dakikalarda)
   workflow_dispatch:       # elle çalıştırma düğmesi
 
 permissions:
