@@ -309,8 +309,8 @@ function renderPred(px){
   const show=(a,b,v)=>{const u=v>=.5;$(a).textContent=pp(u?v:1-v);$(a).className='num big '+(u?'up':'dn');$(b).textContent=u?'yükselir':'düşer';$(b).className='num hd '+(u?'up':'dn')};
   show('p1','d1',P.p);show('p24','d24',P.p24);
   const p=P.p24;
-  const due=P.t+2*H,min=Math.max(0,Math.round((due-Date.now())/60000));
-  $('pcount').textContent=`Yeni tahmin ${hm(due)}'de · ${min} dk sonra`;
+  const due=P.t+2*H+10*60000,min=Math.max(0,Math.round((due-Date.now())/60000));
+  $('pcount').textContent=min>0?`Yeni tahmin yaklaşık ${hm(due)}'da · ${min} dk sonra`:'Yeni tahmin birazdan gelecek';
   $('needle').style.left=clamp(50+(p-.5)*400,2,98)+'%';
   const L=S.live,val=L.tl+L.btc*px,cur=val>0?L.btc*px/val:0,tg=tgtOf(p,cur);
   const chip=$('chip');let txt,cl,act;const a2=acc24(500)||0;
