@@ -394,6 +394,17 @@ async function main() {
     fs.writeFileSync('market.json', JSON.stringify(MK));
     log('market.json', (fs.statSync('market.json').size / 1024).toFixed(1) + ' KB', MK.pairs.length, 'çift');
   } catch (e) { log('TL çiftleri analizi hatası:', e.message) }
+  // Claude analistinin yeni AL önerileri için bildirim
+  try {
+    const CJ = JSON.parse(fs.readFileSync('claude.json', 'utf8'));
+    S.cnoted = S.cnoted || {};
+    for (const x of (CJ.picks || [])) {
+      if (!/^AL/.test(String(x.verdict || ''))) continue;
+      const k = CJ.at + '|' + x.s; if (S.cnoted[k]) continue; S.cnoted[k] = Date.now();
+      await notify(`Claude: ${String(x.s).replace(/TRY$/, '')}/TRY için AL diyor`, `${x.note || ''}\nYatırım tavsiyesi değildir.`, ['robot']);
+    }
+    for (const k of Object.keys(S.cnoted)) if (Date.now() - S.cnoted[k] > 3 * 864e5) delete S.cnoted[k];
+  } catch { }
   if (S.bt) S.bt.tr = S.bt.tr.slice(-60);
   S.updated = Date.now(); S.srcName = S.src === 'binance' ? bnName() : (SRC_NAMES[S.src] || S.src); S.topic = CFG.topic;
   fs.writeFileSync(FILE, JSON.stringify(S));

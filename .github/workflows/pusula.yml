@@ -24,6 +24,7 @@ jobs:
           git fetch origin data --depth=1 || true
           git show origin/data:state.json > state.json 2>/dev/null || rm -f state.json
           git show origin/data:market.json > market.json 2>/dev/null || rm -f market.json
+          git fetch origin claude --depth=1 2>/dev/null && git show FETCH_HEAD:claude.json > claude.json 2>/dev/null || rm -f claude.json
 
       - name: Pusula'yı çalıştır
         env:

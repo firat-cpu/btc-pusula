@@ -82,6 +82,21 @@ svg text{fill:var(--mute);font:12px Archivo,system-ui,sans-serif}
 <div class="row"><span class="num" id="pfv">—</span><span class="num" id="pfp"></span></div>
 <div class="small" id="pfa">Henüz işlem yok.</div>
 </a>
+<style>
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 4px}
+.seg button{min-height:52px;border-radius:12px;border:2px solid var(--ink);font-weight:800;font-size:16px;background:var(--bg)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg+p{margin:4px 0 0}
+.cc{display:block;margin-top:12px;padding:14px 16px;border-radius:12px;background:var(--soft)}
+.cc h4{margin:0 0 4px;font-size:16px;font-stretch:112%}.cc ul{padding:0;margin:8px 0 0}.cc li{list-style:none;padding:8px 0;border-top:1px solid var(--line)}
+.cc li button{all:unset;cursor:pointer;display:block;width:100%}
+.vd{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:10px;color:#fff;margin-inline-start:6px}.vd.AL{background:var(--g)}.vd.BEKLE{background:var(--y);color:#1a1300}.vd.SAT,.vd.UZAK{background:var(--r)}.vd.TUT{background:var(--mute)}
+.cbtn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:12px;border:2px solid var(--acc);color:var(--ink);font-weight:800;font-size:17px;text-decoration:none;margin:4px 0 8px}
+.cnote{border-left:4px solid var(--acc);padding:8px 12px;background:var(--soft);border-radius:0 10px 10px 0;margin:8px 0}
+</style>
+<div class="seg" role="group" aria-label="Senin sanal hesabın"><button type="button" id="aOn">Sisteme devret</button><button type="button" id="aOff">Kontrolü al</button></div>
+<p class="small" id="aTxt"></p>
+<div class="cc" id="ccard" hidden></div>
 <div class="chips" id="chips"></div>
 <input id="q" type="search" placeholder="Ara: USDT, BTC…" autocomplete="off">
 <div id="list"><p class="mute" style="padding:20px 0">Piyasa yükleniyor…</p></div>
@@ -135,6 +150,9 @@ svg text{fill:var(--mute);font:12px Archivo,system-ui,sans-serif}
 <p class="small" id="spos" style="font-weight:700"></p>
 <div class="act"><button type="button" class="abtn buy" id="bBuy">AL</button><button type="button" class="abtn sell" id="bSell">SAT</button></div>
 <div id="tbox" hidden></div>
+<div id="cpair"></div>
+<a class="cbtn" id="askC" href="https://claude.ai/new" target="_blank" rel="noopener">Claude'a sor ›</a>
+<p class="small mute" id="askTxt">Bu çiftin tüm verisi hazır bir soruyla Claude'da açılır. Soru panoya da kopyalanır; açılmazsa Claude'a yapıştır.</p>
 <h3>Akıl yürütme</h3>
 <p class="small mute">Pusula bu çifte 8 işaretle bakıyor. Hangi işaretin ne kadar önemli olduğunu geçmiş sinyallerin sonuçlarından kendisi öğrendi.</p>
 <ol class="rsn" id="rsn"></ol>
@@ -164,6 +182,8 @@ svg text{fill:var(--mute);font:12px Archivo,system-ui,sans-serif}
 <p class="small" id="tsig" style="margin-top:12px"></p>
 <p class="small mute">Kurallar: Yeşil ve olası kazancı en az %3 olan fırsatta kasanın %10'u ile alır. Hedefe gelince, zarar-kes seviyesine inince ya da 3 gün dolunca satar. Alışta ve satışta %0,20 komisyon öder. En fazla 8 açık işlem tutar.</p>
 <h3>Senin sanal işlemlerin</h3>
+<div class="seg" role="group" aria-label="Senin sanal hesabın"><button type="button" id="aOn2">Sisteme devret</button><button type="button" id="aOff2">Kontrolü al</button></div>
+<p class="small" id="aTxt2"></p>
 <div id="mine"></div>
 <h3>Pusula'nın açık işlemleri</h3>
 <div id="topen"></div>
@@ -682,8 +702,8 @@ const TRN={up:'yükseliş trendi',down:'düşüş trendi',side:'yatay'};
 const fpc={};
 function fmtP(p){if(p==null||!isFinite(p))return '—';const d=p>=1000?0:p>=100?2:p>=10?3:p>=.1?4:p>=.01?5:8;fpc[d]=fpc[d]||new Intl.NumberFormat('tr-TR',{minimumFractionDigits:Math.min(d,2),maximumFractionDigits:d});return fpc[d].format(p)}
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function loadMarket(){
-  try{const d=await getJSON(MARKET_URL+'?t='+Date.now(),15000);if(d&&Array.isArray(d.pairs)){const first=!MK;MK=d;renderList();renderPf();if(first&&decodeURIComponent(location.hash.slice(1))==='islemler')openTrades();if(curSym){if(first)openSheet(curSym);else renderSheet(curSym,false)}}}
+async function loadMarket(){loadClaude();
+  try{const d=await getJSON(MARKET_URL+'?t='+Date.now(),15000);if(d&&Array.isArray(d.pairs)){const first=!MK;MK=d;renderList();renderPf();autoRun(true);if(first&&decodeURIComponent(location.hash.slice(1))==='islemler')openTrades();if(curSym){if(first)openSheet(curSym);else renderSheet(curSym,false)}}}
   catch(e){if(!MK)$('list').innerHTML='<p class="mute" style="padding:20px 0">Piyasa verisi henüz hazır değil. Birkaç dakika sonra tekrar bak.</p>'}
 }
 function renderList(){
@@ -722,7 +742,7 @@ function renderSheet(s,withChart){
   const o=MK.pf&&MK.pf.pos.find(x=>x.s===p.s);
   const mo=MY.pos.find(x=>x.s===p.s),v=cpx(p);
   $('spos').innerHTML=(o?`Pusula bunu sanal olarak aldı: ${tl(o.tl)}, ${fmtP(o.pBuy)} fiyattan (${dm(o.tBuy)}). Şu an <span class="${v>=o.pBuy?'up':'dn'}">${pc((v/o.pBuy-1)*100,2)}</span>.`:'')+(mo?`${o?'<br>':''}Senin sanal pozisyonun: ${tl(mo.tl)}, ${fmtP(mo.pBuy)} fiyattan. Şu an <span class="${v>=mo.pBuy?'up':'dn'}">${pc((v/mo.pBuy-1)*100,2)}</span>.`:'');
-  renderReason(p);
+  renderReason(p);renderCpair(p.s);
   if(withChart){$('tbox').hidden=true;tboxMode=null;loadChart(p,CH.tf||'1h')}else if(tboxMode)renderTbox();
 }
 /* ---------- canlı fiyat (her saniye, Binance) ---------- */
@@ -752,6 +772,7 @@ function liveUpdate(){
   if(curSym){const p=MK.pairs.find(x=>x.s===curSym);if(p){$('stp').textContent=`${fmtP(cpx(p))} TL · 24 saat ${pc(chOf(p),2)}`;if(tboxMode)renderTbox()}}
   if(!$('tsheet').hidden)renderTrades();
   if(!$('vB').hidden&&S){$('price').textContent=tl(live)}
+  autoRun(false);
 }
 function checkEvents(){
   const now=Date.now(),minTL=MK.minTL||50;
@@ -883,6 +904,73 @@ function renderMine(){
   $('mine').innerHTML=h;
 }
 
+/* ---------- sisteme devret / kontrolü al (senin sanal hesabın) ---------- */
+function autoOn(){return !!(MY.auto&&MY.auto.on)}
+function setAuto(on){
+  if(on){MY.auto={on:true,t:Date.now(),mir:(MY.auto&&MY.auto.mir)||{}}}else if(MY.auto)MY.auto.on=false;
+  mySave();renderAuto();autoRun(true);
+  showBanner(on?'Sisteme devredildi':'Kontrol sende',on?'Pusula senin sanal hesabında alıp satacak. İstediğin an "Kontrolü al" de.':'Pusula artık senin hesabında işlem yapmaz, sadece öneri verir.','',false);
+}
+function renderAuto(){
+  const on=autoOn();
+  for(const [a,b,t] of [['aOn','aOff','aTxt'],['aOn2','aOff2','aTxt2']]){$(a).setAttribute('aria-pressed',on);$(b).setAttribute('aria-pressed',!on);
+    $(t).innerHTML=on?`<b class="up">Sistem yönetiyor</b> (${dm(MY.auto.t)}'dan beri). Pusula'nın aldığını senin hesabında da alır; hedefte, zarar-kes seviyesinde ya da 3 gün dolunca satar. Uygulama kapalıyken olanları açınca işler.`:'<b>Kontrol sende.</b> Pusula sadece öneri verir; al ve sat tuşlarına sen basarsın.'}
+}
+function myClose(k,price,t,why){const o=MY.pos[k],got=o.qty*price*(1-FEE_T),pl=got-o.tl;MY.cash+=got;MY.pos.splice(k,1);MY.closed.push({s:o.s,b:o.b,tl:o.tl,pBuy:o.pBuy,tBuy:o.tBuy,pSell:price,tSell:t,pl:+pl.toFixed(2),plPct:+(pl/o.tl*100).toFixed(2),why:why||'elle',auto:!!why});MY.closed=MY.closed.slice(-300);return pl}
+let autoBusy=false,autoLast=0;
+async function autoRun(force){
+  if(!autoOn()||!MK||!MK.pf||autoBusy)return;if(!force&&Date.now()-autoLast<8000)return;autoBusy=true;autoLast=Date.now();
+  const A=MY.auto,PF=MK.pf,msgs=[];let ch=false;
+  try{
+    // 1) Pusula'nın devirden sonra açtığı işlemleri kopyala
+    const all=[...PF.pos.map(o=>({...o,open:true})),...PF.closed.map(c=>({...c,open:false}))].filter(o=>o.tBuy>=A.t&&!A.mir[o.id]).sort((a,b)=>a.tBuy-b.tBuy);
+    for(const o of all){
+      A.mir[o.id]=1;if(MY.pos.some(x=>x.s===o.s)){continue}
+      const val=MY.cash+MY.pos.reduce((a,x)=>{const p=MK.pairs.find(y=>y.s===x.s);return a+x.qty*(p?cpx(p):x.pBuy)},0),amt=Math.min(MY.cash,val*0.10);
+      if(amt<100)continue;
+      MY.pos.push({s:o.s,b:o.b,qty:amt*(1-FEE_T)/o.pBuy,tl:amt,pBuy:o.pBuy,tBuy:o.tBuy,tgt:o.tgt,stop:o.stop,src:o.id});MY.cash-=amt;ch=true;msgs.push(`${o.b} alındı`);
+    }
+    // 2) Pusula'nın kapattığı işlemleri senin hesabında da kapat
+    for(const c of PF.closed){const k=MY.pos.findIndex(x=>x.src===c.id);if(k>=0){const pl=myClose(k,c.pSell,c.tSell,c.why);ch=true;msgs.push(`${c.b} satıldı (${pl>=0?'+':'−'}${tl(Math.abs(pl))})`)}}
+    // 3) senin elle açtığın pozisyonlar: hedef / zarar kes / 3 gün
+    for(let k=MY.pos.length-1;k>=0;k--){const o=MY.pos[k];if(o.src)continue;const p=MK.pairs.find(x=>x.s===o.s);if(!p)continue;
+      let ex=null;
+      if(!o.chk||Date.now()-o.chk>10*60000){try{const d=await binGet(`/api/v3/klines?symbol=${encodeURIComponent(o.s)}&interval=1h&startTime=${Math.floor(o.tBuy/H)*H+H}&limit=200`);for(const q of d){if(o.stop&&+q[3]<=o.stop){ex=[o.stop,+q[0]+H,'zarar'];break}if(o.tgt&&+q[2]>=o.tgt){ex=[o.tgt,+q[0]+H,'hedef'];break}}o.chk=Date.now();ch=true}catch(e){}}
+      const v=cpx(p);if(!ex&&o.tgt&&v>=o.tgt)ex=[v,Date.now(),'hedef'];if(!ex&&o.stop&&v<=o.stop)ex=[v,Date.now(),'zarar'];if(!ex&&Date.now()-o.tBuy>=72*H)ex=[v,Date.now(),'sure'];
+      if(ex){const pl=myClose(k,ex[0],Math.min(ex[1],Date.now()),ex[2]);ch=true;msgs.push(`${o.b} satıldı (${pl>=0?'+':'−'}${tl(Math.abs(pl))})`)}}
+  }finally{autoBusy=false}
+  if(ch){mySave();if(!$('tsheet').hidden)renderTrades();if(curSym)renderSheet(curSym,false)}
+  if(msgs.length)showBanner('Sistem senin hesabında işlem yaptı',msgs.slice(0,3).join(' · ')+(msgs.length>3?' …':''),'',false);
+}
+
+/* ---------- Claude ---------- */
+const CLAUDE_URL=`https://raw.githubusercontent.com/${OWNER}/${REPO}/claude/claude.json`;let CL=null;
+async function loadClaude(){try{const d=await getJSON(CLAUDE_URL+'?t='+Date.now(),12000);if(d&&d.at){CL=d;renderClaude();if(curSym)renderCpair(curSym)}}catch(e){}}
+function renderClaude(){
+  const c=$('ccard');if(!CL){c.hidden=true;return}c.hidden=false;
+  const L=(CL.picks||[]).slice(0,5);
+  c.innerHTML=`<h4>Claude'un yorumu · ${dm(CL.at)}</h4><div class="small">${esc(CL.summary||'')}</div>`+(L.length?`<ul>${L.map(x=>`<li><button type="button" data-s="${esc(x.s)}"><b>${esc((x.s||'').replace(/TRY$/,''))}/TRY</b><span class="vd ${esc((x.verdict||'').split(' ')[0])}">${esc(x.verdict||'')}</span><div class="small">${esc(x.note||'')}</div></button></li>`).join('')}</ul>`:'');
+}
+function renderCpair(s){
+  const x=CL&&[...(CL.picks||[]),...(CL.positions||[])].find(q=>q.s===s);
+  $('cpair').innerHTML=x?`<div class="cnote"><b>Claude diyor ki</b> <span class="vd ${esc((x.verdict||x.advice||'').split(' ')[0])}">${esc(x.verdict||x.advice||'')}</span><div class="small" style="margin-top:4px">${esc(x.note||'')}</div><div class="small mute">${dm(CL.at)}</div></div>`:'';
+}
+function claudePrompt(p){
+  const v=cpx(p),f=p.fx||[],L=[];
+  L.push(`Sen deneyimli bir kripto analistisin. Binance TR'de ${p.b}/TRY çiftini incele. Türkçe, kısa ve net cümlelerle cevap ver.`);
+  L.push(`\nVeriler (Pusula uygulamasından, ${dm(Date.now())}):`);
+  L.push(`- Fiyat: ${fmtP(v)} TL · 24 saat: ${pc(chOf(p),2)} · 24 saatlik hacim: ${mn(p.qv)}`);
+  L.push(`- Pusula'nın görüşü: ${COLN[p.col]||''} — ${p.lbl||''}. ${p.why||''}`);
+  if(p.lv)L.push(`- Destek: ${fmtP(p.lv.s1)} ve ${fmtP(p.lv.s2)} · Direnç: ${fmtP(p.lv.r1)} ve ${fmtP(p.lv.r2)}`);
+  L.push(`- Plan: alış ${fmtP(p.buy)} · kırılım ${fmtP(p.brk)} · hedef ${fmtP(p.tgt)} · zarar kes ${fmtP(p.stop)}`);
+  if(f.length)L.push(`- İşaretler: `+FXN.map((q,k)=>`${q[0]}: ${q[1](f[k]||0)}`).join('; '));
+  const cf=confOf(p);if(cf!=null)L.push(`- Pusula modeli: hedefe ulaşma ihtimali %${Math.round(cf*100)}`+(p.gain!=null&&p.risk!=null?`, olası kazanç %${p.gain.toFixed(1)}, olası kayıp %${p.risk.toFixed(1)}`:''));
+  if(CH.s===p.s&&CH.K.length){const K=CH.K.slice(-48);L.push(`- Son ${K.length} mum (${CH.tf}, kapanış, eskiden yeniye): `+K.map(k=>fmtP(k.c)).join(' '))}
+  const mo=MY.pos.find(o=>o.s===p.s);if(mo)L.push(`- Benim pozisyonum: ${tl(mo.tl)}, alış ${fmtP(mo.pBuy)}`);
+  L.push(`\nİstediğim:\n1) Grafiği yorumla: trend, destek-direnç, formasyon.\n2) Bu coinle ilgili son haberlere bak.\n3) Sonuç: AL, BEKLE ya da SAT. Hangi fiyattan alınır, nereden satılır, zarar nerede kesilir?\n4) 1.000 TL ile hedefte kaç TL kazanırım? Komisyon düşünce 50 TL'nin altındaysa işlem önerme.\nYatırım tavsiyesi olmadığını biliyorum, ama net ol.`);
+  return L.join('\n');
+}
+
 /* ---------- sanal kasa (TL piyasası) ---------- */
 const WHY={hedef:['Hedef','h'],zarar:['Zarar kes','z'],sure:['Süre doldu','s']};
 function pxOf(s){const p=MK&&MK.pairs.find(x=>x.s===s);return p?p.p:null}
@@ -915,7 +1003,11 @@ $('ban').addEventListener('click',()=>{$('ban').hidden=true;const s=$('ban').dat
 $('bBuy').addEventListener('click',()=>{tboxMode=tboxMode==='buy'?null:'buy';$('tbox').innerHTML='';renderTbox();if(tboxMode)$('tbox').scrollIntoView({block:'nearest'})});
 $('bSell').addEventListener('click',()=>{tboxMode=tboxMode==='sell'?null:'sell';$('tbox').innerHTML='';renderTbox();if(tboxMode)$('tbox').scrollIntoView({block:'nearest'})});
 $('mine').addEventListener('click',e=>{const b=e.target.closest('.tr2');if(b){e.stopPropagation();location.hash=b.dataset.s}});
-startLive();setInterval(pollPx,15000);
+startLive();setInterval(pollPx,15000);renderAuto();
+for(const id of ['aOn','aOn2'])$(id).addEventListener('click',()=>{if(!autoOn())setAuto(true)});
+for(const id of ['aOff','aOff2'])$(id).addEventListener('click',()=>{if(autoOn())setAuto(false)});
+$('ccard').addEventListener('click',e=>{const b=e.target.closest('button[data-s]');if(b&&MK&&MK.pairs.some(x=>x.s===b.dataset.s))location.hash=b.dataset.s});
+$('askC').addEventListener('click',e=>{const p=MK&&MK.pairs.find(x=>x.s===curSym);if(!p)return;const q=claudePrompt(p);$('askC').href='https://claude.ai/new?q='+encodeURIComponent(q);try{navigator.clipboard.writeText(q).then(()=>{$('askTxt').textContent='Soru panoya kopyalandı. Claude açılmazsa ya da kutu boşsa yapıştırıp gönder.'},()=>{})}catch(_){}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopLive();else startLive()});
 $('tclose').addEventListener('click',()=>{if(location.hash==='#islemler')history.back();else closeTrades()});
 $('tsheet').addEventListener('click',e=>{const b=e.target.closest('.tr2');if(b)location.hash=b.dataset.s});
