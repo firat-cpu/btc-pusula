@@ -33,22 +33,47 @@ async function getJSON(url, ms = 15000) {
     return await r.json();
   } finally { clearTimeout(tm) }
 }
+async function getText(url, ms = 15000) {
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ac.signal, headers: { 'user-agent': 'btc-pusula' } });
+    if (!r.ok) throw new Error(url.split('?')[0] + ' -> HTTP ' + r.status);
+    return await r.text();
+  } finally { clearTimeout(tm) }
+}
+// Binance TR: "type 1" sembollerin piyasa verisi api.binance.me üzerinden gelir (Binance ana defteri).
+const BN = [
+  { h: 'https://api.binance.me', pre: ['/api/v3', '/api/v1'] },
+  { h: 'https://data-api.binance.vision', pre: ['/api/v3'] },
+  { h: 'https://api.binance.com', pre: ['/api/v3'] }
+];
+let bnOk = null;
+async function bnGet(path) {
+  const list = bnOk ? [bnOk, ...BN.flatMap(b => b.pre.map(pre => ({ h: b.h, pre })))] : BN.flatMap(b => b.pre.map(pre => ({ h: b.h, pre })));
+  let err;
+  for (const x of list) {
+    try {
+      let d = await getJSON(x.h + x.pre + path);
+      if (d && !Array.isArray(d) && d.data !== undefined && (d.code === 0 || d.code === undefined || d.code === '0')) d = d.data;
+      if (d && d.code && d.msg && !d.bids && !Array.isArray(d)) throw new Error('hata: ' + d.msg);
+      bnOk = x; return d;
+    } catch (e) { err = e }
+  }
+  throw err || new Error('binance yok');
+}
+const bnName = () => bnOk && bnOk.h.includes('binance.me') ? 'Binance TR' : 'Binance';
 const SOURCES = {
   async binance(start) {
-    for (const host of ['https://data-api.binance.vision', 'https://api.binance.com']) {
-      try {
-        const out = []; let s = start;
-        for (let pg = 0; pg < 5; pg++) {
-          const d = await getJSON(`${host}/api/v3/klines?symbol=${SYM}&interval=1h&limit=1000&startTime=${s}`);
-          if (!Array.isArray(d)) throw new Error('beklenmeyen yanıt');
-          for (const k of d) out.push({ t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] });
-          if (d.length < 1000) break;
-          s = +d[d.length - 1][0] + H; if (s > Date.now()) break;
-        }
-        if (out.length) return out;
-      } catch (e) { log('binance', host, e.message) }
+    const out = []; let s = start;
+    for (let pg = 0; pg < 5; pg++) {
+      const d = await bnGet(`/klines?symbol=${SYM}&interval=1h&limit=1000&startTime=${s}`);
+      if (!Array.isArray(d)) throw new Error('beklenmeyen yanıt');
+      for (const k of d) out.push({ t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5], q: +k[7] || 0, n: +k[8] || 0, tb: +k[9] || 0 });
+      if (d.length < 1000) break;
+      s = +d[d.length - 1][0] + H; if (s > Date.now()) break;
     }
-    throw new Error('binance yok');
+    if (!out.length) throw new Error('binance boş');
+    return out;
   },
   async btcturk(start) {
     const out = [];
@@ -73,7 +98,7 @@ const SOURCES = {
     return a.filter(x => x.t >= start);
   }
 };
-const SRC_NAMES = { binance: 'Binance', btcturk: 'BtcTurk', coingecko: 'CoinGecko' };
+const SRC_NAMES = { binance: 'Binance TR', btcturk: 'BtcTurk', coingecko: 'CoinGecko' };
 async function klines(start, prefer) {
   const order = [prefer, 'binance', 'btcturk', 'coingecko'].filter((v, i, a) => v && a.indexOf(v) === i);
   for (const id of order) {
@@ -106,10 +131,15 @@ function feats(K, I, i) {
   const vf = va > 0 && K[i].v > 0 ? th(Math.log(K[i].v / va)) * Math.sign(K[i].c - K[i].o) : 0;
   let hi = -Infinity, lo = Infinity; for (let j = i - 23; j <= i; j++) { hi = Math.max(hi, K[j].h); lo = Math.min(lo, K[j].l) }
   const ang = 2 * Math.PI * trH(K[i].t + H) / 24;
+  // TL piyasası: alıcı baskısı (taker alım payı) ve işlem sayısı patlaması
+  const bp1 = K[i].v > 0 && K[i].tb > 0 ? th(3 * (2 * K[i].tb / K[i].v - 1)) : 0;
+  let tv = 0, tt = 0, nn = 0; for (let j = i - 23; j <= i; j++) { tv += K[j].v; tt += K[j].tb || 0; nn += K[j].n || 0 }
+  const bp24 = tv > 0 && tt > 0 ? th(6 * (2 * tt / tv - 1)) : 0;
+  const ns = nn > 0 && K[i].n > 0 ? th(Math.log(K[i].n / (nn / 24))) : 0;
   return [th(r(1) / s), th(r(4) / (s * 2)), th(r(24) / (s * 4.9)), th(r(72) / (s * 8.5)),
     th(((I.e12[i] - I.e26[i]) / c[i]) / (s * 2)), th(((c[i] - I.e50[i]) / c[i]) / (s * 5)),
     (I.rsi[i] - 50) / 50, clamp((c[i] - sm) / (2 * sd), -1, 1), vf,
-    hi > lo ? ((c[i] - lo) / (hi - lo)) * 2 - 1 : 0, Math.sin(ang) * .5, Math.cos(ang) * .5];
+    hi > lo ? ((c[i] - lo) / (hi - lo)) * 2 - 1 : 0, bp1, bp24, ns, Math.sin(ang) * .5, Math.cos(ang) * .5];
 }
 const sig = z => 1 / (1 + Math.exp(-z));
 function predict(m, x) { let z = m.b; for (let k = 0; k < x.length; k++) z += m.w[k] * x[k]; return sig(z) }
@@ -138,8 +168,8 @@ function decide(P, p, price, t) {
   P.n++; if (P.tr.length > 200) P.tr.shift();
 }
 function fresh() {
-  const nm = () => ({ w: new Array(12).fill(0), b: 0, n: 0 });
-  return { v: 2, m: nm(), m24: nm(), pend: null, q24: [], last: 0, preds: [], preds24: [], curve: [], tot: 0, hit: 0, tot24: 0, hit24: 0,
+  const nm = () => ({ w: new Array(15).fill(0), b: 0, n: 0 });
+  return { v: 3, m: nm(), m24: nm(), pend: null, q24: [], last: 0, preds: [], preds24: [], curve: [], tot: 0, hit: 0, tot24: 0, hit24: 0,
     hr: { n: new Array(24).fill(0), s: new Array(24).fill(0), u: new Array(24).fill(0) },
     live: null, bt: null, bts: null, lastRes: null, set: { cap: CFG.cap, risk: CFG.risk, ex: CFG.ex } };
 }
@@ -194,13 +224,110 @@ function readyNow() {
   return S.tot24 >= 500 && (acc24(500) || 0) >= .53 && days >= 14 && (val / L.cap - 1) > (last / L.p0 - 1);
 }
 
+/* ---------- TL piyasası analizi (Binance TR öncelikli, BtcTurk karşılaştırma) ---------- */
+const BUCKETS = [[0, 1e4, 'Küçük (10 bin TL altı)'], [1e4, 1e5, 'Orta (10-100 bin TL)'], [1e5, 5e5, 'Büyük (100-500 bin TL)'], [5e5, Infinity, 'Balina (500 bin TL üstü)']];
+function bookStats(bids, asks) {
+  const B = bids.map(x => [+x[0], +x[1]]).filter(x => x[0] > 0), A = asks.map(x => [+x[0], +x[1]]).filter(x => x[0] > 0);
+  if (!B.length || !A.length) return null;
+  const mid = (B[0][0] + A[0][0]) / 2, spread = (A[0][0] - B[0][0]) / mid * 100;
+  const within = (L, pct, side) => L.filter(x => side > 0 ? x[0] >= mid * (1 - pct / 100) : x[0] <= mid * (1 + pct / 100)).reduce((a, x) => a + x[0] * x[1], 0);
+  const b1 = within(B, 1, 1), a1 = within(A, 1, -1), b05 = within(B, .5, 1), a05 = within(A, .5, -1);
+  const wall = L => { let m = null; for (const x of L) if (Math.abs(x[0] / mid - 1) <= .02 && (!m || x[0] * x[1] > m[0] * m[1])) m = x; return m ? { p: m[0], tl: m[0] * m[1], d: (m[0] / mid - 1) * 100 } : null };
+  return { mid, bid: B[0][0], ask: A[0][0], spread, b1, a1, b05, a05, imb: (b1 + a1) > 0 ? (b1 - a1) / (b1 + a1) : 0, bw: wall(B), aw: wall(A) };
+}
+async function bnAgg(T) {
+  const out = [], end = T + H - 1; let fromId = null, pages = 0;
+  for (; pages < 25; pages++) {
+    const q = fromId == null ? `/aggTrades?symbol=${SYM}&startTime=${T}&endTime=${end}&limit=1000` : `/aggTrades?symbol=${SYM}&fromId=${fromId}&limit=1000`;
+    const d = await bnGet(q); if (!Array.isArray(d) || !d.length) break;
+    let done = false;
+    for (const a of d) { if (+a.T > end) { done = true; break } out.push({ tl: +a.p * +a.q, buy: !a.m }) }
+    if (done || d.length < 1000) break;
+    fromId = +d[d.length - 1].a + 1;
+  }
+  return { list: out, full: pages < 25 };
+}
+function flow(list) {
+  const b = BUCKETS.map(([lo, hi, n]) => ({ n, bTL: 0, sTL: 0, bN: 0, sN: 0 }));
+  let bTL = 0, sTL = 0;
+  for (const x of list) {
+    const k = BUCKETS.findIndex(([lo, hi]) => x.tl >= lo && x.tl < hi), r = b[k];
+    if (x.buy) { r.bTL += x.tl; r.bN++; bTL += x.tl } else { r.sTL += x.tl; r.sN++; sTL += x.tl }
+  }
+  return { buckets: b, bTL, sTL, n: list.length, bp: (bTL + sTL) > 0 ? bTL / (bTL + sTL) : null };
+}
+async function tlMarket(K) {
+  const M = { at: Date.now(), errs: [] };
+  const done = K.filter(k => k.t + H <= Date.now() - 5000);
+  const last = done[done.length - 1];
+  const sum = (a, f) => a.reduce((x, k) => x + f(k), 0);
+  const win = h => done.slice(-h);
+  // 1) mumlardan: alıcı baskısı, hacim, işlem sayısı
+  if (last && last.n > 0) {
+    const d24 = win(24), d7 = win(168), prev7 = d7.slice(0, -24);
+    const avgQ7 = prev7.length ? sum(prev7, k => k.q) / prev7.length : null;
+    const avgN24 = sum(d24, k => k.n) / d24.length;
+    M.bn = {
+      name: bnName(), t: last.t,
+      bp1: last.v > 0 ? last.tb / last.v : null, bp24: sum(d24, k => k.v) > 0 ? sum(d24, k => k.tb) / sum(d24, k => k.v) : null,
+      q1: last.q, q24: sum(d24, k => k.q), qx: avgQ7 ? last.q / avgQ7 : null,
+      n1: last.n, n24: sum(d24, k => k.n), nx: avgN24 ? last.n / avgN24 : null, avg1: last.n ? last.q / last.n : null,
+      bpHist: win(24).map(k => [k.t, k.v > 0 ? +(k.tb / k.v).toFixed(4) : null, Math.round(k.q)])
+    };
+  } else M.errs.push('Binance mum verisi detay içermiyor');
+  // 2) son saatin işlemleri: büyüklüğe göre alım-satım
+  if (last) {
+    try { const a = await bnAgg(last.t); if (a.list.length) { M.bn = M.bn || { name: bnName(), t: last.t }; M.bn.flow = flow(a.list); M.bn.flowFull = a.full } }
+    catch (e) { M.errs.push('Binance işlem listesi: ' + e.message) }
+  }
+  // 3) emir defteri
+  try { const d = await bnGet(`/depth?symbol=${SYM}&limit=500`); if (d && d.bids) { M.bn = M.bn || { name: bnName() }; M.bn.book = bookStats(d.bids, d.asks) } }
+  catch (e) { M.errs.push('Binance emir defteri: ' + e.message) }
+  // 4) Türk primi: BTC/TL ile (BTC/USDT x Merkez Bankası dolar kuru) farkı
+  try {
+    const [bu, ut] = await Promise.all([bnGet('/ticker/price?symbol=BTCUSDT'), bnGet('/ticker/price?symbol=USDTTRY')]);
+    const x = await getText('https://www.tcmb.gov.tr/kurlar/today.xml');
+    const m = x.match(/CurrencyCode="USD"[\s\S]*?<ForexSelling>([\d.]+)<\/ForexSelling>/);
+    const usd = m ? +m[1] : null, btcTry = M.bn && M.bn.book ? M.bn.book.mid : last && last.c;
+    if (usd && +bu.price > 0 && btcTry) M.prem = { usd, usdt: +ut.price, btcUsd: +bu.price, btc: (btcTry / (+bu.price * usd) - 1) * 100, usdtP: (+ut.price / usd - 1) * 100 };
+  } catch (e) { M.errs.push('Türk primi: ' + e.message) }
+  // 5) BtcTurk karşılaştırması
+  try {
+    const tk = (await getJSON('https://api.btcturk.com/api/v2/ticker?pairSymbol=BTCTRY')).data;
+    const t = Array.isArray(tk) ? tk[0] : tk;
+    M.bt = { last: +t.last, bid: +t.bid, ask: +t.ask, vol24: +t.volume, q24: +t.volume * (+t.average || +t.last), chg: +t.dailyPercent };
+  } catch (e) { M.errs.push('BtcTurk fiyat: ' + e.message) }
+  try {
+    const ob = (await getJSON('https://api.btcturk.com/api/v2/orderbook?pairSymbol=BTCTRY&limit=100')).data;
+    if (ob && ob.bids) { M.bt = M.bt || {}; M.bt.book = bookStats(ob.bids, ob.asks) }
+  } catch (e) { M.errs.push('BtcTurk emir defteri: ' + e.message) }
+  try {
+    const tr = (await getJSON('https://api.btcturk.com/api/v2/trades?pairSymbol=BTCTRY&last=1000')).data;
+    if (Array.isArray(tr) && tr.length) {
+      const list = tr.map(x => ({ tl: +x.price * +x.amount, buy: String(x.side).toLowerCase() === 'buy', t: +x.date })).filter(x => x.tl > 0);
+      const ts = list.map(x => x.t).filter(Boolean);
+      M.bt = M.bt || {}; M.bt.flow = flow(list); M.bt.span = ts.length ? (Math.max(...ts) - Math.min(...ts)) / 60000 : null;
+    }
+  } catch (e) { M.errs.push('BtcTurk işlemler: ' + e.message) }
+  // geçmiş
+  const old = (S.tl && S.tl.hist) || [];
+  if (M.bn && M.bn.t && !old.some(h => h.t === M.bn.t)) {
+    const f = M.bn.flow, wh = f ? f.buckets[3] : null;
+    old.push({ t: M.bn.t, bp: M.bn.bp1 != null ? +M.bn.bp1.toFixed(4) : null, q: Math.round(M.bn.q1 || 0), wb: wh ? Math.round(wh.bTL) : null, ws: wh ? Math.round(wh.sTL) : null, imb: M.bn.book ? +M.bn.book.imb.toFixed(3) : null, prem: M.prem ? +M.prem.btc.toFixed(3) : null });
+  }
+  M.hist = old.slice(-168);
+  if (M.errs.length) log('TL analizi uyarıları:', M.errs.join(' | '));
+  log('TL analizi:', JSON.stringify({ bp1: M.bn && M.bn.bp1, flowN: M.bn && M.bn.flow && M.bn.flow.n, book: !!(M.bn && M.bn.book), prem: M.prem && M.prem.btc, bt: !!M.bt, bn: bnName() }));
+  return M;
+}
+
 /* ---------- ana akış ---------- */
 async function main() {
   try { S = JSON.parse(fs.readFileSync(FILE, 'utf8')) } catch { S = null }
-  let firstRun = false;
-  if (!S || S.v !== 2) {
+  let firstRun = false, Kall = [];
+  if (!S || S.v !== 3) {
     firstRun = true; S = fresh();
-    const { K, src } = await klines(Date.now() - 3000 * H);
+    const { K, src } = await klines(Date.now() - 3000 * H); Kall = K;
     log('ilk eğitim', K.length, 'saat, kaynak', src);
     proc(K); S.src = src;
     const lc = K.filter(k => k.t <= S.last).pop();
@@ -210,7 +337,7 @@ async function main() {
     S.chart = K.filter(k => k.t <= S.last).slice(-80).map(k => [k.t, k.c, k.o]);
   } else {
     S.set.risk = CFG.risk; S.set.ex = CFG.ex;
-    const { K, src } = await klines(Math.max(S.last - 90 * H, Date.now() - 3000 * H), S.src);
+    const { K, src } = await klines(Math.max(S.last - 170 * H, Date.now() - 3000 * H), S.src); Kall = K;
     if (K.length && K[0].t > S.last) S.pend = null;
     const before = S.live.n, wasReady = !!S.ready;
     const n = proc(K); S.src = src;
@@ -228,6 +355,7 @@ async function main() {
     S.ready = readyNow();
     if (S.ready && !wasReady) await notify('BTC Pusula: hazır görünüyor', 'Gerçek paraya hazırlık şartlarının hepsi sağlandı. Yine de küçük miktarla başla.', ['white_check_mark']);
   }
+  try { S.tl = await tlMarket(Kall) } catch (e) { log('TL analizi hatası:', e.message) }
   if (S.bt) S.bt.tr = S.bt.tr.slice(-60);
   S.updated = Date.now(); S.srcName = SRC_NAMES[S.src] || S.src; S.topic = CFG.topic;
   fs.writeFileSync(FILE, JSON.stringify(S));

@@ -105,6 +105,54 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
 <p class="small" id="readyMsg" style="margin-top:10px"></p>
 </section>
 
+<section id="tlp">
+<style>
+.lead{font-size:20px;font-weight:700;line-height:1.3;margin:6px 0 12px}
+.duo .sub{font-size:13px;color:var(--mute)}
+.bph{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px;height:110px;position:relative;margin-top:8px}
+.bph:after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;background:var(--ink)}
+.bkt{padding:8px 0;border-bottom:1px solid var(--line)}
+.bkt .nm{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:700}
+.two{display:grid;grid-template-columns:3.4em minmax(0,1fr) auto;gap:4px 8px;align-items:center;font-size:13px;margin-top:4px}
+.two i{display:block;height:10px}
+.stk{display:flex;height:18px;margin:8px 0 4px}.stk b{display:block}
+.cmp{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:0;font-size:14px;margin-top:8px}
+.cmp>div{padding:8px 6px;border-bottom:1px solid var(--line)}.cmp .h{font-weight:800;font-stretch:112%}.cmp .w{color:var(--up);font-weight:700}
+.prem{font-size:clamp(40px,12vw,60px)}
+.mean li{padding:5px 0}
+</style>
+<h2>TL piyasası</h2>
+<p class="small mute" id="tlsub">Binance TR · BTC/TL</p>
+<p class="lead" id="tlhead">Veriler bekleniyor…</p>
+<div class="duo">
+<div><div class="small mute">Alıcı baskısı · 1 saat</div><div class="num" id="tbp1">—</div><div class="sub" id="tbp24"></div></div>
+<div><div class="small mute">TL hacim · 1 saat</div><div class="num" id="tq1">—</div><div class="sub" id="tqx"></div></div>
+<div><div class="small mute">İşlem sayısı · 1 saat</div><div class="num" id="tn1">—</div><div class="sub" id="tnx"></div></div>
+<div><div class="small mute">Ortalama işlem</div><div class="num" id="tavg">—</div><div class="sub">işlem başına</div></div>
+</div>
+<h3>Alıcı baskısı, son 24 saat</h3>
+<p class="small mute">Yeşil: alıcılar acele etti. Kırmızı: satıcılar acele etti.</p>
+<div class="bph" id="tbph"></div>
+<div class="hl" id="tbpl"></div>
+<h3>Kim alıyor, kim satıyor?</h3>
+<p class="small mute" id="tflsub">Son 1 saatteki işlemler, büyüklüğe göre.</p>
+<div id="tflow"></div>
+<h3>Emir defteri</h3>
+<p class="small mute">Fiyatın %1 yakınında bekleyen alış ve satış emirleri.</p>
+<div class="stk"><b id="tbkb" style="background:var(--up);width:50%"></b><b id="tbka" style="background:var(--dn);width:50%"></b></div>
+<div class="row small" style="justify-content:space-between"><span id="tbkbt" class="up"></span><span id="tbkat" class="dn"></span></div>
+<p class="small" id="tbkw" style="margin-top:8px"></p>
+<h3>Türk primi</h3>
+<div class="num prem" id="tprem">—</div>
+<p class="small" id="tpremt"></p>
+<h3>Binance TR mi, BtcTurk mu?</h3>
+<div class="cmp" id="tcmp"></div>
+<p id="tcmpw" style="margin-top:10px"></p>
+<h3>Ne anlama geliyor?</h3>
+<ul class="mean" id="tmean"></ul>
+<p class="small mute" id="tupd"></p>
+</section>
+
 <section>
 <h2>Son 3 gün</h2>
 <p class="small mute">Turuncu çizgi fiyat. <span class="up">▲</span> sanal alım, <span class="dn">▼</span> sanal satış.</p>
@@ -222,7 +270,7 @@ const EX=[
  {id:'paribu',n:'Paribu',mk:.12,tk:.28,api:'paribu'},
  {id:'garanti',n:'Garanti BBVA Kripto',mk:.20,tk:.20}
 ];
-const FN=['Son 1 saatlik hareket','Son 4 saatlik hareket','Son 24 saatlik hareket','Son 3 günlük hareket','Kısa-uzun ortalama farkı (MACD)','50 saatlik ortalamaya uzaklık','RSI (aşırı alım-satım)','Bollinger bandı konumu','Hacim patlaması','24 saatlik aralıktaki yeri','Günün saati','Günün saati'];
+const FN=['Son 1 saatlik hareket','Son 4 saatlik hareket','Son 24 saatlik hareket','Son 3 günlük hareket','Kısa-uzun ortalama farkı (MACD)','50 saatlik ortalamaya uzaklık','RSI (aşırı alım-satım)','Bollinger bandı konumu','Hacim patlaması','24 saatlik aralıktaki yeri','TL alıcı baskısı (1 saat)','TL alıcı baskısı (24 saat)','TL işlem sayısı patlaması','Günün saati','Günün saati'];
 let host=null,S=null,C=[],live=null,liveT=0,asks={},busy=false;
 
 const nf=new Intl.NumberFormat('tr-TR',{maximumFractionDigits:0});
@@ -302,7 +350,7 @@ function render(){
   $('price').textContent=px?tl(px):'—';
   const ago=C.find(k=>k.t>=S.last-23*H);
   if(ago&&px){const v=(px/ago.o-1)*100;$('chg').textContent='24 saat: '+pc(v,2);$('chg').className=v>=0?'up':'dn'}
-  renderPred(px);renderKasa(px);drawChart(px);renderKarne();renderHours();renderBt();renderTrades();renderSet();renderEx();
+  renderPred(px);renderKasa(px);renderTL();drawChart(px);renderKarne();renderHours();renderBt();renderTrades();renderSet();renderEx();
 }
 function renderPred(px){
   const P=S.pend;if(!P)return;
@@ -314,7 +362,7 @@ function renderPred(px){
   $('needle').style.left=clamp(50+(p-.5)*400,2,98)+'%';
   const L=S.live,val=L.tl+L.btc*px,cur=val>0?L.btc*px/val:0,tg=tgtOf(p,cur);
   const chip=$('chip');let txt,cl,act;const a2=acc24(500)||0;
-  if(p>=BUY&&gateOk()){txt='AL';cl='al';act=`Bu tahmine göre ${tl(S.set.cap)} bütçenin <b>${tl(tg*S.set.cap)}</b>'si BTC'de olmalı (kasanın ${pp(tg)}'i).`}
+  if(p>=BUY&&gateOk()){txt='AL';cl='al';act=`Bu tahmine göre ${tl(S.set.cap)} bütçeyle <b>${tl(tg*S.set.cap)}</b> tutarında BTC tutmalı (kasanın ${pp(tg)} kadarı).`}
   else if(p>=BUY){txt='BEKLE';cl='bek';act=`Yükseliş bekliyor, ama 24 saatlik tahminlerde isabeti ${pp(a2)}. %52'yi geçmeden alım yapmaz, sadece öğrenir.`}
   else if(p<=SELL){txt=cur>0?'SAT':'ALMA';cl='sat';act=cur>0?'Elindeki sanal BTC\'yi satıp nakde geçer.':'Düşüş bekliyor. Nakitte bekler.'}
   else{txt=cur>0?'TUT':'BEKLE';cl='bek';act=cur>0?'Sinyal zayıf. Elindekini tutar.':'Sinyal zayıf. Bir şey yapmaz, bekler.'}
@@ -323,7 +371,7 @@ function renderPred(px){
   const R=S.lastRes;
   $('plast').textContent=R?`Son tahmin (${hm(R.t)}–${hm(R.t+H)}): ${pp(R.p>=.5?R.p:1-R.p)} ${R.p>=.5?'yükselir':'düşer'} dedi. Fiyat %${Math.abs(R.r).toFixed(2).replace('.',',')} ${R.y?'yükseldi':'düştü'}. ${R.hit?'✓ Doğru':'✗ Yanlış'}. Bundan da öğrendi.`:'';
   const w=S.m24.w,x=P.x,ct=FN.map((n,k)=>({n,v:w[k]*x[k]}));
-  ct[10].v+=ct[11].v;ct.pop();
+  ct[ct.length-2].v+=ct[ct.length-1].v;ct.pop();
   ct.sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));
   const top=ct.slice(0,5),mx=Math.max(1e-6,...top.map(c=>Math.abs(c.v)));
   $('why').innerHTML=top.map(c=>{const wd=Math.abs(c.v)/mx*50;return `<div class="bar"><span>${c.n}</span><div class="track"><b style="${c.v>=0?'left:50%':'right:50%'};width:${wd}%;background:var(${c.v>=0?'--up':'--dn'})"></b></div></div>`}).join('');
@@ -367,6 +415,62 @@ function drawChart(px){
    `<line x1="${L}" x2="${R}" y1="${B}" y2="${B}" stroke="var(--line)"/>`+
    `<text x="${L}" y="${T+12}">${tl(hi-pad)}</text><text x="${L}" y="${B-6}">${tl(lo+pad)}</text>`+
    `<text x="${L}" y="${Hh-6}">${dm(t0)}</text><text x="${R}" y="${Hh-6}" text-anchor="end">Şimdi</text>`;
+}
+function mn(v){if(v==null||!isFinite(v))return '—';const a=Math.abs(v);if(a>=1e9)return '₺'+nf2.format(v/1e9)+' milyar';if(a>=1e6)return '₺'+new Intl.NumberFormat('tr-TR',{maximumFractionDigits:1}).format(v/1e6)+' milyon';if(a>=1e4)return '₺'+nf.format(v/1e3)+' bin';return tl(v)}
+const kat=x=>x==null?'':`normalin ${nf2.format(x)} katı`;
+function renderTL(){
+  const T=S.tl;if(!T||!T.bn){$('tlhead').textContent='TL verisi bir sonraki güncellemede gelecek.';return}
+  const B=T.bn,F=B.flow,K=B.book,P=T.prem,Bt=T.bt||{};
+  $('tlsub').textContent=`${B.name||'Binance TR'} · BTC/TL`+(B.t?` · ${hm(B.t)}–${hm(B.t+H)} saati`:'');
+  const bp=B.bp1!=null?B.bp1:(F&&F.bp);
+  if(bp!=null){const up=bp>=.5;$('tlhead').innerHTML=`${Math.abs(bp-.5)<.02?'Alıcı ve satıcılar dengede':up?'<span class="up">Alıcılar baskın</span>':'<span class="dn">Satıcılar baskın</span>'}: son saatte TL hacminde alımın payı ${pp(bp)}.`}
+  const setN=(id,v,cls)=>{$(id).textContent=v;if(cls!==undefined)$(id).className='num '+cls};
+  setN('tbp1',bp!=null?pp(bp):'—',bp==null?'':bp>=.52?'up':bp<=.48?'dn':'');
+  $('tbp24').textContent=B.bp24!=null?`24 saat: ${pp(B.bp24)}`:'';
+  setN('tq1',mn(B.q1));$('tqx').textContent=kat(B.qx);
+  setN('tn1',B.n1!=null?nf.format(B.n1):'—');$('tnx').textContent=kat(B.nx);
+  setN('tavg',B.avg1?mn(B.avg1):'—');
+  const hs=B.bpHist||[];
+  $('tbph').innerHTML=hs.map(h=>{const v=h[1]==null?0:h[1]-.5,ht=Math.min(48,Math.abs(v)/.15*48);return `<div class="hc" title="${hm(h[0])} ${h[1]==null?'':pp(h[1])}"><b style="${v>=0?'bottom:50%':'top:50%'};height:${ht}%;background:var(${v>=0?'--up':'--dn'})"></b></div>`}).join('');
+  $('tbpl').style.gridTemplateColumns=`repeat(${Math.max(1,hs.length)},minmax(0,1fr))`;
+  $('tbpl').innerHTML=hs.map((h,i)=>`<span>${i%4===0?hm(h[0]).slice(0,2):''}</span>`).join('');
+  if(F){
+    const mx=Math.max(1,...F.buckets.flatMap(b=>[b.bTL,b.sTL]));
+    $('tflsub').textContent=`Son 1 saatte ${nf.format(F.n)} işlem, büyüklüğe göre.`+(B.flowFull===false?' (Çok yoğun saat; ilk 25 bin işlem sayıldı.)':'');
+    $('tflow').innerHTML=F.buckets.map(b=>{const net=b.bTL-b.sTL;return `<div class="bkt"><div class="nm"><span>${b.n}</span><span class="${net>=0?'up':'dn'}">net ${net>=0?'+':'−'}${mn(Math.abs(net)).replace('₺','₺')}</span></div>
+<div class="two"><span class="up">Alım</span><i style="width:${b.bTL/mx*100}%;background:var(--up)"></i><span>${mn(b.bTL)} · ${nf.format(b.bN)}</span></div>
+<div class="two"><span class="dn">Satım</span><i style="width:${b.sTL/mx*100}%;background:var(--dn)"></i><span>${mn(b.sTL)} · ${nf.format(b.sN)}</span></div></div>`}).join('');
+  }else $('tflow').innerHTML='<p class="small mute">İşlem listesi bu saat alınamadı.</p>';
+  if(K){
+    const tot=K.b1+K.a1||1;$('tbkb').style.width=K.b1/tot*100+'%';$('tbka').style.width=K.a1/tot*100+'%';
+    $('tbkbt').textContent='Alış: '+mn(K.b1);$('tbkat').textContent='Satış: '+mn(K.a1);
+    const w=x=>x?`${mn(x.tl)} (${tl(x.p)}, ${pc(x.d,2)})`:'—';
+    $('tbkw').innerHTML=`En büyük alış duvarı: <b class="up">${w(K.bw)}</b><br>En büyük satış duvarı: <b class="dn">${w(K.aw)}</b><br><span class="mute">Alış-satış farkı (spread): ${fp(K.spread)}</span>`;
+  }
+  if(P){$('tprem').textContent=pc(P.btc,2);$('tprem').className='num prem '+(P.btc>=0?'acc':'');
+    $('tpremt').innerHTML=`Türkiye'de 1 BTC, dünya fiyatının Merkez Bankası dolar kuruyla (₺${nf2.format(P.usd)}) çevrilmiş halinden ${fp(Math.abs(P.btc))} ${P.btc>=0?'pahalı':'ucuz'}. USDT de dolardan ${fp(Math.abs(P.usdtP))} ${P.usdtP>=0?'pahalı':'ucuz'}.`}
+  else{$('tprem').textContent='—';$('tpremt').textContent='Bu saat hesaplanamadı.'}
+  // karşılaştırma
+  const bnF=exOf('binance').tk/100,btF=exOf('btcturk').tk/100;
+  const bnAsk=K&&K.ask,btAsk=Bt.ask||(Bt.book&&Bt.book.ask);
+  const bnCost=bnAsk?bnAsk*(1+bnF):null,btCost=btAsk?btAsk*(1+btF):null;
+  const btQ=Bt.q24,bnQ=B.q24,btBp=Bt.flow&&Bt.flow.bp,btSp=Bt.book&&Bt.book.spread,btImb=Bt.book&&Bt.book.imb;
+  const rows=[['Alış fiyatı',bnAsk,btAsk,v=>tl(v),'lo'],['Komisyon dahil maliyet',bnCost,btCost,v=>tl(v),'lo'],['Alış-satış farkı',K&&K.spread,btSp,v=>fp(v),'lo'],['24 saat TL hacim',bnQ,btQ,v=>mn(v),'hi'],['Alıcı baskısı',bp,btBp,v=>pp(v),''],['Defter dengesi',K&&K.imb,btImb,v=>(v>=0?'alış ':'satış ')+pp(Math.abs(v)),'']];
+  $('tcmp').innerHTML='<div class="h"></div><div class="h">Binance TR</div><div class="h">BtcTurk</div>'+rows.map(([n,a,b,f,best])=>{const ok=a!=null&&b!=null&&isFinite(a)&&isFinite(b);const wa=ok&&best&&(best==='lo'?a<b:a>b),wb=ok&&best&&(best==='lo'?b<a:b>a);return `<div>${n}</div><div class="${wa?'w':''}">${a!=null&&isFinite(a)?f(a):'—'}</div><div class="${wb?'w':''}">${b!=null&&isFinite(b)?f(b):'—'}</div>`}).join('');
+  if(bnCost&&btCost){const cheap=bnCost<=btCost?'Binance TR':'BtcTurk',d=Math.abs(bnCost/btCost-1)*100,save=Math.abs(bnCost-btCost)/((bnCost+btCost)/2)*10000;
+    $('tcmpw').innerHTML=`Şu an almak için daha ucuz: <b class="up">${cheap}</b>. Komisyon dahil fark ${fp(d)}; 10.000 TL'lik alımda yaklaşık ${tl(save)}.`}
+  else $('tcmpw').textContent=btAsk?'':'BtcTurk verisi bu saat alınamadı.';
+  // yorumlar
+  const M=[];
+  if(bp!=null)M.push(bp>=.55?'Alıcılar acele ediyor. Kısa vadede yukarı baskı olabilir.':bp<=.45?'Satıcılar acele ediyor. Kısa vadede aşağı baskı olabilir.':'Alıcı ve satıcılar dengeli. Net bir yön sinyali yok.');
+  if(F){const w=F.buckets[3],net=w.bTL-w.sTL;if(w.bN+w.sN>0)M.push(`Balinalar son saatte net ${mn(Math.abs(net))} ${net>=0?'aldı':'sattı'}. ${net>=0?'Büyük oyuncular topluyor olabilir.':'Büyük oyuncular satıyor olabilir.'}`);else M.push('Son saatte balina büyüklüğünde işlem olmadı.');
+    const s=F.buckets[0],sn=s.bTL-s.sTL;M.push(`Küçük yatırımcılar net ${sn>=0?'alıcı':'satıcı'} (${mn(Math.abs(sn))}).`)}
+  if(K)M.push(K.imb>.15?'Fiyatın altında kalın alış emirleri var. Bu bir destek gibi çalışabilir.':K.imb<-.15?'Fiyatın üstünde kalın satış emirleri var. Yükseliş bu duvarda zorlanabilir.':'Emir defteri dengeli.');
+  if(P)M.push(P.btc>2?'Türk primi yüksek. Türkiye\'de talep güçlü ya da TL\'den kaçış var. Prim düşerse TL fiyatı dünyadan daha çok düşebilir.':P.btc<-.5?'Türkiye\'de Bitcoin dünyaya göre ucuz. Yurt içinde satış baskısı var.':'Türkiye fiyatı dünya ile uyumlu.');
+  if(B.qx!=null&&B.qx>1.8)M.push('Hacim normalin çok üstünde. Büyük bir hareket başlıyor olabilir.');
+  M.push('Alıcı baskısı ve işlem patlaması tahmin modeline de giriyor.');
+  $('tmean').innerHTML=M.map(x=>`<li>${x}</li>`).join('');
+  $('tupd').textContent=`TL analizi: ${dm(T.at)}.`+(T.errs&&T.errs.length?` Bazı veriler alınamadı (${T.errs.length}).`:'');
 }
 function renderKarne(){
   const f=a=>a==null?'—':pp(a),col=a=>a==null?'num':'num '+(a>=.53?'up':a<.5?'dn':'');
