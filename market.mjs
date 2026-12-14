@@ -11,6 +11,18 @@ const FEE = 0.004;
 const GOOD = 3;                // bildirim için en az olası kazanç (%)
 const HIGH = 10;               // kuruşluk (1 TL altı) çiftleri göstermek için en az olası kazanç (%)
 const MIN_RR = 1.5;            // olası kazanç / olası kayıp
+const MIN_TL = 50;              // hedefte komisyon sonrası en az bu kadar TL kâr yoksa alma / haber verme
+// akıl yürütme: 8 işaret -> öğrenen lojistik model (sinyalin hedefe ulaşma olasılığı)
+const NF = 8;
+const sigm = z => 1 / (1 + Math.exp(-z));
+function mlP(ml, x) { if (!ml || !x) return null; let z = ml.b; for (let k = 0; k < NF; k++) z += ml.w[k] * (x[k] || 0); return sigm(z) }
+function mlLearn(ml, x, y) { const g = y - mlP(ml, x), lr = Math.max(0.01, 0.08 / Math.sqrt(1 + ml.n / 300)); for (let k = 0; k < NF; k++) ml.w[k] += lr * (g * (x[k] || 0) - 0.001 * ml.w[k]); ml.b += lr * g; ml.n++ }
+function btcTrendFn(Kb) {
+  if (!Kb || Kb.length < 250) return () => 0;
+  const K4 = to4h(Kb), c4 = K4.map(k => k.c), f20 = emaArr(c4, 20), f50 = emaArr(c4, 50), m = new Map();
+  K4.forEach((k, j) => m.set(k.t, c4[j] > f50[j] && f20[j] > f50[j] ? 1 : c4[j] < f50[j] && f20[j] < f50[j] ? -1 : 0));
+  return t => { const b = Math.floor(t / (4 * H)) * 4 * H - 4 * H; return m.has(b) ? m.get(b) : 0 };
+}
 // sanal kasa (TL piyasası)
 const PF_START = 10000, PF_SLOT = 0.10, PF_MAX = 8, TFEE = 0.002, RE_BUY = 6 * H;
 function pfValue(pf, px) { return pf.cash + pf.pos.reduce((a, p) => a + p.qty * (px[p.s] != null ? px[p.s] : p.last), 0) }             // alış + satış komisyonu (yaklaşık %0,2 + %0,2)
@@ -71,7 +83,7 @@ function lineAt(L, i) { return L.p1 + (L.p2 - L.p1) * (i - L.i1) / (L.i2 - L.i1)
 
 /* ---------- tek çift analizi ---------- */
 // K: kapanmış 1 saatlik mumlar (eski -> yeni). cur: güncel fiyat. qv: 24 saatlik TL hacmi.
-export function analyze(K, cur, qv, stats) {
+export function analyze(K, cur, qv, stats, ctx) {
   const n = K.length; if (n < 120) return null;
   const i = n - 1, c = K.map(k => k.c), A = atrArr(K), a = Math.max(A[i], cur * 0.0015), R = rsiArr(c), rsi = R[i];
   const e20 = emaArr(c, 20), e50 = emaArr(c, 50);
@@ -136,13 +148,32 @@ export function analyze(K, cur, qv, stats) {
   if (r.tgt == null && r.col !== 'r') r.tgt = R1 > cur ? R1 : R2;
   if (r.stop == null && r.buy != null) r.stop = Math.min(r.buy, S1) - 0.8 * a;
   r.raw = r.col;
-  // öğrenme: bu kurulum geçmişte komisyon sonrası kâr ettirmediyse yeşili sarıya çek
+  // akıl yürütme işaretleri (her biri -1 ile +1 arası)
+  const fx = [
+    trend === 'up' ? 1 : trend === 'down' ? -1 : 0,
+    e20[i] > e50[i] ? 1 : -1,
+    clamp(1 - (cur - S1) / (2 * a), -1, 1),
+    clamp(((R1 - cur) / Math.max(cur - (S1 - 0.8 * a), 0.3 * a) - 1.5) / 1.5, -1, 1),
+    rsi < 30 ? 1 : rsi > 70 ? -1 : clamp((50 - rsi) / 40, -1, 1),
+    clamp(Math.log(Math.max(volR, 1e-3)) / Math.log(3), -1, 1),
+    bp3 != null ? clamp((bp3 - 0.5) * 6, -1, 1) : 0,
+    ctx && ctx.btc != null ? ctx.btc : 0
+  ].map(v => +v.toFixed(2));
+  // karar: öğrenen model hazırsa beklenen getiriye, değilse kurulumun geçmiş kârına bak
   const st = stats && stats[r.setup];
-  if (r.col === 'g' && st && st.n >= 20 && st.ret / st.n - FEE <= 0) {
-    r.col = 'y'; r.lbl = 'Temkinli · ' + r.lbl.replace('Alınabilir · ', '');
-    r.why += ` Ama bu tür sinyal geçmişte komisyon düşünce kâr ettirmedi, o yüzden temkinliyim.`;
+  const conf = ctx && ctx.ml && ctx.ml.n >= 200 ? mlP(ctx.ml, fx) : null;
+  let ev = null;
+  if (r.col === 'g' && r.tgt > cur && r.stop < cur) {
+    const gp = (r.tgt / cur - 1) * 100, rp = (1 - r.stop / cur) * 100;
+    if (conf != null) ev = conf * gp - (1 - conf) * rp - FEE * 100;
+    const bad = conf != null ? ev <= 0 : (st && st.n >= 20 && st.ret / st.n - FEE <= 0);
+    if (bad) {
+      r.col = 'y'; r.lbl = 'Temkinli · ' + r.lbl.replace('Alınabilir · ', '');
+      r.why += conf != null ? ` Ama akıl yürütmem bu sefer ikna olmadı: hedefe ulaşma ihtimali %${Math.round(conf * 100)}, komisyon düşünce beklenen getiri eksi.` : ` Ama bu tür sinyal geçmişte komisyon düşünce kâr ettirmedi, o yüzden temkinliyim.`;
+    } else if (conf != null) r.why += ` Akıl yürütmem de onaylıyor: hedefe ulaşma ihtimali %${Math.round(conf * 100)}.`;
   }
   return {
+    fx, conf: conf != null ? +conf.toFixed(3) : null, ev: ev != null ? +ev.toFixed(2) : null,
     ...r, trend, rsi: +rsi.toFixed(1), atr: a, volR: +volR.toFixed(2), bp3: bp3 != null ? +bp3.toFixed(3) : null,
     lv: { s1: S1, s2: S2, r1: R1, r2: R2 },
     tl: { sup: sup ? [K[sup.i1].t, sup.p1, K[sup.i2].t, sup.p2] : null, res: res ? [K[res.i1].t, res.p1, K[res.i2].t, res.p2] : null }
@@ -163,15 +194,15 @@ function addStat(stats, setup, o) {
   s.n++; s.w += o.w; s.ret += o.ret;
 }
 // Geçmiş test: her çiftin son mumlarında yeşil sinyalleri bulup sonuçlarını sayar.
-function backtest(K, stats, pstats) {
+function backtest(K, stats, pstats, samples, btcAt) {
   let prevG = false;
   for (let i = 220; i < K.length - 1; i += 2) {
     const sub = K.slice(Math.max(0, i - 330), i + 1);
-    const r = analyze(sub, K[i].c, 1e12, null);
+    const r = analyze(sub, K[i].c, 1e12, null, { btc: btcAt(K[i].t) });
     const g = r && r.col === 'g';
     if (g && !prevG && r.tgt > K[i].c && r.stop < K[i].c) {
       const o = outcome(K, i, K[i].c, r.tgt, r.stop);
-      if (o.done) { addStat(stats, r.setup, o); addStat(pstats, r.setup, o) }
+      if (o.done) { addStat(stats, r.setup, o); addStat(pstats, r.setup, o); samples.push({ x: r.fx, y: o.w }) }
     }
     prevG = g;
   }
@@ -186,7 +217,9 @@ export async function runMarket({ bnGet, prev, notify, log, bnName }) {
     .map(x => ({ s: x.symbol, b: x.symbol.slice(0, -3), p: +x.lastPrice, ch: +x.priceChangePercent, qv: +x.quoteVolume }))
     .sort((a, b) => b.qv - a.qv);
   log('TL çiftleri:', T.length);
-  const firstBT = !M.bt;
+  M.ml = prev && prev.ml;
+  const firstBT = !M.bt || !M.ml;
+  if (firstBT) { M.stats = {}; M.pst = {}; M.ml = { w: new Array(NF).fill(0), b: 0, n: 0 } }
   const limit = firstBT ? 1000 : 400;
   const prevRaw = (prev && prev.rawG) || {};
   const prevCol = {}; if (prev && prev.pairs) for (const p of prev.pairs) prevCol[p.s] = p.col;
@@ -203,12 +236,16 @@ export async function runMarket({ bnGet, prev, notify, log, bnName }) {
       } catch (e) { }
     }));
   }
-  // ilk çalıştırmada geçmiş test
+  const btcAt = btcTrendFn(Kmap.BTCTRY);
+  // ilk çalıştırmada geçmiş test + akıl yürütme modelinin eğitimi
   if (firstBT) {
-    const t0 = Date.now(); let cnt = 0;
-    for (const x of T) { const K = Kmap[x.s]; if (!K || K.length < 300 || x.qv < MIN_QV) continue; M.pst[x.s] = M.pst[x.s] || {}; backtest(K, M.stats, M.pst[x.s]); cnt++ }
-    M.bt = { at: now, pairs: cnt, secs: +((Date.now() - t0) / 1000).toFixed(1) };
-    log('geçmiş test:', JSON.stringify(M.bt), JSON.stringify(M.stats));
+    const t0 = Date.now(); let cnt = 0; const samples = [];
+    for (const x of T) { const K = Kmap[x.s]; if (!K || K.length < 300 || x.qv < MIN_QV) continue; M.pst[x.s] = M.pst[x.s] || {}; backtest(K, M.stats, M.pst[x.s], samples, btcAt); cnt++ }
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let ep = 0; ep < 3; ep++) { for (let k = samples.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [samples[k], samples[j]] = [samples[j], samples[k]] } for (const q of samples) mlLearn(M.ml, q.x, q.y) }
+    M.ml.n = samples.length;
+    M.bt = { at: now, pairs: cnt, secs: +((Date.now() - t0) / 1000).toFixed(1), samples: samples.length };
+    log('geçmiş test:', JSON.stringify(M.bt), JSON.stringify(M.stats), 'model:', JSON.stringify(M.ml.w.map(v => +v.toFixed(3))), M.ml.b.toFixed(3));
   }
   // açık sinyallerin sonucunu kontrol et
   const still = [];
@@ -216,7 +253,7 @@ export async function runMarket({ bnGet, prev, notify, log, bnName }) {
     const K = Kmap[o.s]; if (!K) { if (now - o.t < HOLD * H * 2) still.push(o); continue }
     const k0 = K.findIndex(q => q.t >= o.t - H); if (k0 < 0) continue;
     const res = outcome(K, k0, o.entry, o.tgt, o.stop);
-    if (res.done) { addStat(M.stats, o.setup, res); M.pst[o.s] = M.pst[o.s] || {}; addStat(M.pst[o.s], o.setup, res); M.hist.push({ s: o.s, setup: o.setup, t: o.t, w: res.w, ret: +(res.ret * 100).toFixed(2) }) }
+    if (res.done) { addStat(M.stats, o.setup, res); M.pst[o.s] = M.pst[o.s] || {}; addStat(M.pst[o.s], o.setup, res); if (o.fx) mlLearn(M.ml, o.fx, res.w); M.hist.push({ s: o.s, setup: o.setup, t: o.t, w: res.w, ret: +(res.ret * 100).toFixed(2) }) }
     else still.push(o);
   }
   M.open = still; M.hist = M.hist.slice(-200);
@@ -224,7 +261,7 @@ export async function runMarket({ bnGet, prev, notify, log, bnName }) {
   const notes = [], cands = []; let hidden = 0;
   for (const x of T) {
     const K = Kmap[x.s];
-    const r = K && K.length >= 120 ? analyze(K.slice(-400), x.p, x.qv, M.stats) : null;
+    const r = K && K.length >= 120 ? analyze(K.slice(-400), x.p, x.qv, M.stats, { btc: btcAt(now), ml: M.ml }) : null;
     const row = { s: x.s, b: x.b, p: x.p, ch: +x.ch.toFixed(2), qv: Math.round(x.qv) };
     if (!r) { M.pairs.push({ ...row, col: 'n', lbl: 'Veri yetersiz', why: 'Bu çift için yeterli grafik verisi yok.' }); continue }
     const entry = r.col === 'g' ? x.p : (r.buy != null ? r.buy : r.brk);
@@ -234,14 +271,17 @@ export async function runMarket({ bnGet, prev, notify, log, bnName }) {
     // öğrenme için her ham yeşil sinyali takip et (temkinliye çekilenler dahil)
     if (r.raw === 'g') {
       M.rawG[x.s] = 1;
-      if (!prevRaw[x.s] && r.tgt > x.p && r.stop < x.p && !M.open.some(o => o.s === x.s)) M.open.push({ s: x.s, setup: r.setup, t: now, entry: x.p, tgt: r.tgt, stop: r.stop });
+      if (!prevRaw[x.s] && r.tgt > x.p && r.stop < x.p && !M.open.some(o => o.s === x.s)) M.open.push({ s: x.s, setup: r.setup, t: now, entry: x.p, tgt: r.tgt, stop: r.stop, fx: r.fx });
     }
-    const good = r.col === 'g' && gain != null && gain >= GOOD && rrr != null && rrr >= MIN_RR && (x.p >= 1 || gain >= HIGH) && r.tgt > x.p && r.stop < x.p;
+    const ref = pfValue(M.pf, px) * PF_SLOT;
+    const pTL = r.tgt != null && entry ? ref * ((1 - TFEE) * (1 - TFEE) * (r.tgt / entry) - 1) : null;
+    const good = r.col === 'g' && gain != null && gain >= GOOD && rrr != null && rrr >= MIN_RR && (x.p >= 1 || gain >= HIGH) && r.tgt > x.p && r.stop < x.p && pTL >= MIN_TL;
     if (good && x.qv >= 5e6) cands.push({ x, r, gain, risk });
     // kuruşluk çiftler: sadece olası kazanç yüksekse göster
     if (x.p < 1 && !((r.col === 'g' || r.col === 'y') && gain != null && gain >= HIGH)) { hidden++; continue }
     if (r.setup === 'hacim') { M.pairs.push({ ...row, col: 'r', setup: 'hacim', lbl: r.lbl, why: r.why }); continue }
     row.gain = gain != null ? +gain.toFixed(2) : null; row.risk = risk != null ? +risk.toFixed(2) : null; row.rr = rrr != null ? +rrr.toFixed(2) : null;
+    row.pTL = pTL != null ? Math.round(pTL) : null; row.ref = Math.round(ref); row.fx = r.fx; row.conf = r.conf; row.ev = r.ev;
     const ps = M.pst[x.s] && M.pst[x.s][r.setup], gs = M.stats[r.setup];
     const rr = (v) => v == null ? null : +(+v).toPrecision(7);
     M.pairs.push({ ...row, col: r.col, setup: r.setup, lbl: r.lbl, why: r.why, trend: r.trend, rsi: r.rsi, volR: r.volR, bp3: r.bp3,
@@ -275,6 +315,7 @@ export async function runMarket({ bnGet, prev, notify, log, bnName }) {
     if (pf.pos.length >= PF_MAX) break;
     if (pf.pos.some(p => p.s === x.s) || (pf.lastClose[x.s] && now - pf.lastClose[x.s] < RE_BUY)) continue;
     const amt = Math.min(pf.cash, pfValue(pf, px) * PF_SLOT); if (amt < 100) break;
+    if (amt * ((1 - TFEE) * (1 - TFEE) * (r.tgt / x.p) - 1) < MIN_TL) continue;
     const fee = amt * TFEE;
     pf.cash -= amt; pf.fees += fee;
     pf.pos.push({ id: ++pf.seq, s: x.s, b: x.b, setup: r.setup, tBuy: now, pBuy: x.p, tl: amt, qty: (amt - fee) / x.p, tgt: r.tgt, stop: r.stop, gain: +gain.toFixed(2), last: x.p });
@@ -288,6 +329,8 @@ export async function runMarket({ bnGet, prev, notify, log, bnName }) {
   pf.sum = { val: +val.toFixed(2), pl: +(val - pf.start).toFixed(2), plPct: +((val / pf.start - 1) * 100).toFixed(2), n: cl.length, w: wins, open: pf.pos.length };
   let sn = 0, sw = 0, sr = 0; for (const v of Object.values(M.stats)) { sn += v.n; sw += v.w; sr += v.ret }
   M.sig = { n: sn, w: sw, avg: sn ? +(sr / sn * 100).toFixed(2) : null };
+  M.mlInfo = { n: M.ml.n, w: M.ml.w.map(v => +v.toFixed(3)), b: +M.ml.b.toFixed(3) };
+  M.minTL = MIN_TL;
   for (const k of Object.keys(M.noted)) if (now - M.noted[k] > 7 * 24 * H) delete M.noted[k];
   // bildirimler (en çok 3)
   notes.sort((a, b) => b.gain - a.gain);
