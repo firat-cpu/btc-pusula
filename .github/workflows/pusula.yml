@@ -1,0 +1,45 @@
+name: BTC Pusula
+
+on:
+  schedule:
+    - cron: '7 * * * *'   # her saat başı (saatin 7. dakikasında)
+  workflow_dispatch:       # elle çalıştırma düğmesi
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pusula
+  cancel-in-progress: false
+
+jobs:
+  calis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Önceki durumu al
+        run: |
+          git fetch origin data --depth=1 || true
+          git show origin/data:state.json > state.json 2>/dev/null || rm -f state.json
+
+      - name: Pusula'yı çalıştır
+        env:
+          NTFY_TOPIC: btc-pusula-qd9ybmkt
+          PAGE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          CAP: '10000'   # sanal başlangıç parası (TL)
+          RISK: d        # t = temkinli, d = dengeli, c = cesur
+          EX: midas      # komisyonu kullanılan borsa
+        run: node engine.mjs
+
+      - name: Durumu kaydet
+        run: |
+          mkdir -p /tmp/out && cp state.json /tmp/out/
+          cd /tmp/out
+          git init -q -b data
+          git config user.name "pusula-bot"
+          git config user.email "pusula-bot@users.noreply.github.com"
+          git add state.json
+          git commit -q -m "durum $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data

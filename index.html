@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC Pusula</title>
+<meta name="theme-color" content="#f7931a">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--ink:#0e0e0e;--mute:#666;--line:#e2e2e2;--soft:#f3f3f3;--acc:#f7931a;--acct:#a85600;--up:#0a7a3d;--dn:#d70022;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0e0e0e;--ink:#f2f2f2;--mute:#9d9d9d;--line:#2a2a2a;--soft:#1a1a1a;--acct:#ffad4a;--up:#3fd07c;--dn:#ff5468;color-scheme:dark}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;border-top:10px solid var(--acc)}
+main{max-width:760px;margin:0 auto;padding:0 18px 40px}
+h1,h2,h3,.num{font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;line-height:1.05;letter-spacing:-.01em;margin:0}
+h2{font-size:28px;margin-bottom:8px}h3{font-size:19px;margin:22px 0 6px}
+p{margin:0 0 8px}section{border-top:4px solid var(--ink);padding:16px 0 26px;margin-top:8px}
+.mute{color:var(--mute)}.small{font-size:13px}.up{color:var(--up)}.dn{color:var(--dn)}.acc{color:var(--acct)}
+.row{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border:2px solid var(--ink);background:var(--bg);font-weight:700;cursor:pointer;border-radius:0}
+select,input{min-height:44px;width:100%;padding:0 10px;border:2px solid var(--line);background:var(--bg);border-radius:0}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+svg text{fill:var(--mute);font:12px Archivo,system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<header id="top">
+<style>
+#top{padding:18px 0 14px}#top h1{font-size:38px}
+.live{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);margin-top:8px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mute);flex:none}.dot.on{background:var(--up)}.dot.err{background:var(--dn)}
+.price{font-size:clamp(42px,12vw,68px);margin-top:16px}
+</style>
+<h1>BTC Pusula</h1>
+<p class="mute" style="margin:4px 0 0">Bulutta 7/24 çalışan, sanal parayla kendini eğiten Bitcoin tahmincisi</p>
+<div class="live"><span class="dot" id="dot"></span><span id="status">Bağlanıyor…</span></div>
+<div class="num price" id="price">—</div>
+<div class="row"><span id="chg" class="mute">24 saat: —</span><span class="mute small">BTC / TL</span></div>
+</header>
+
+<section id="pred">
+<style>
+.hz{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.big{font-size:clamp(54px,17vw,100px);line-height:.9;margin-top:4px}.hd{font-size:22px}
+.gauge{position:relative;height:18px;background:linear-gradient(90deg,var(--dn),var(--soft) 50%,var(--up));margin:16px 0 6px}
+.gauge i{position:absolute;top:-7px;width:5px;height:32px;background:var(--ink);left:50%;transform:translateX(-2px);transition:left .6s}
+.gl{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.chip{display:inline-block;padding:6px 14px;font-weight:800;font-stretch:112%;font-size:24px;color:#fff;background:var(--mute)}
+.chip.al{background:var(--up)}.chip.sat{background:var(--dn)}.chip.bek{background:var(--ink);color:var(--bg)}
+.bar{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:10px;align-items:center;padding:4px 0;font-size:14px}
+.track{position:relative;height:12px;background:var(--soft)}
+.track b{position:absolute;top:0;bottom:0}
+.track:after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+details{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;font-weight:700;min-height:32px}
+</style>
+<div class="hz">
+<div><div class="small mute">Önümüzdeki 1 saat</div><div class="num big" id="p1">…</div><div class="num hd" id="d1"></div></div>
+<div><div class="small mute">Önümüzdeki 24 saat</div><div class="num big" id="p24">…</div><div class="num hd" id="d24"></div></div>
+</div>
+<div class="mute small" id="pcount" style="margin-top:6px"></div>
+<div class="gauge"><i id="needle"></i></div>
+<div class="gl"><span>Düşer</span><span>24 saatlik görüş</span><span>Yükselir</span></div>
+<p class="small mute" style="margin-top:8px">Alım kararı 24 saatlik tahmine göre verilir. Saatlik al-sat komisyona gider.</p>
+<p style="margin:18px 0 6px"><span class="chip" id="chip">…</span></p>
+<p id="pact"></p>
+<p id="plast" class="small mute"></p>
+<div style="margin-top:14px"><div class="small mute" style="margin-bottom:4px">Neden? (24 saatlik görüş) Sola uzayan düşüşe, sağa uzayan yükselişe itiyor.</div><div id="why"></div></div>
+<details><summary>Nasıl öğreniyor?</summary>
+<p>Her saat başı 11 göstergeye bakıp iki tahmin yapar: 1 saat sonrası ve 24 saat sonrası.</p>
+<p>Süre dolunca gerçek fiyata bakar. Doğru çıkan göstergeye daha çok güvenir, yanlış çıkana daha az.</p>
+<p>Tahmine göre sanal parayla alır veya satar. Komisyonu da öder, tıpkı gerçekteki gibi.</p>
+<p>24 saatlik tahminlerde isabeti %52'nin altındaysa alım yapmaz, sadece tahmin edip öğrenir. Böylece boşuna komisyon ödemez.</p>
+<p>Bulutta her saat kendisi çalışır. Telefonun kapalı olsa bile. Sanal alım veya satış olunca telefonuna bildirim gelir.</p>
+</details>
+</section>
+
+<section id="kasa">
+<style>
+.kv{font-size:clamp(38px,11vw,58px)}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.duo>div{background:var(--soft);padding:12px}.duo .num{font-size:26px;margin-top:2px}
+.split{display:flex;height:14px;margin:16px 0 6px;background:var(--soft)}.split b{background:var(--acc);transition:width .6s}
+.ready{padding:0;margin:6px 0 0}.ready li{list-style:none;padding:5px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}
+.ready li span:first-child{font-weight:800;width:1.2em;flex:none}
+</style>
+<h2>Sanal kasa</h2>
+<p class="mute small" id="ksince"></p>
+<div class="num kv" id="kval">—</div>
+<div class="num" style="font-size:22px" id="kchg"></div>
+<div class="duo">
+<div><div class="small mute">Pusula ile</div><div class="num" id="kret">—</div></div>
+<div><div class="small mute">Hiçbir şey yapmasa (al-tut)</div><div class="num" id="khold">—</div></div>
+</div>
+<div class="split"><b id="ksplit" style="width:0"></b></div>
+<div class="row small"><span id="kbtc"></span><span id="ktl"></span></div>
+<div class="row small mute" style="margin-top:4px"><span id="ktr"></span><span id="kfee"></span></div>
+<h3>Gerçek paraya hazır mı?</h3>
+<ul class="ready" id="ready"></ul>
+<p class="small" id="readyMsg" style="margin-top:10px"></p>
+</section>
+
+<section>
+<h2>Son 3 gün</h2>
+<p class="small mute">Turuncu çizgi fiyat. <span class="up">▲</span> sanal alım, <span class="dn">▼</span> sanal satış.</p>
+<svg id="chart" width="100%" height="230" role="img" aria-label="Son 72 saatlik fiyat grafiği"></svg>
+</section>
+
+<section>
+<style>.tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.tri>div{background:var(--soft);padding:12px}.tri .num{font-size:30px;margin-top:2px}</style>
+<h2>Karne</h2>
+<h3 style="margin-top:4px">1 saatlik tahminler</h3>
+<div class="tri">
+<div><div class="small mute">Son 24</div><div class="num" id="a24">—</div></div>
+<div><div class="small mute">Son 100</div><div class="num" id="a100">—</div></div>
+<div><div class="small mute">Tümü</div><div class="num" id="aall">—</div></div>
+</div>
+<h3>24 saatlik tahminler</h3>
+<div class="tri">
+<div><div class="small mute">Son 100</div><div class="num" id="b100">—</div></div>
+<div><div class="small mute">Son 500</div><div class="num" id="b500">—</div></div>
+<div><div class="small mute">Tümü</div><div class="num" id="ball">—</div></div>
+</div>
+<p class="small mute" style="margin-top:10px" id="atot"></p>
+<p class="small">%50 yazı-tura demek. %53 ve üstü iyi sayılır.</p>
+<div class="small mute" style="margin-top:12px">Öğrenme eğrisi: <b style="color:var(--ink)">━ 1 saatlik</b> (son 200) · <b class="acc">━ 24 saatlik</b> (son 500)</div>
+<svg id="curve" width="100%" height="170" role="img" aria-label="İsabet oranının zaman içindeki değişimi"></svg>
+</section>
+
+<section id="where">
+<style>
+.ex{border-bottom:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+.ex .nm{font-weight:800;font-stretch:112%;font-size:19px}.ex .fee{text-align:end}.ex .fee .num{font-size:22px}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;margin-inline-start:6px;vertical-align:middle;background:var(--acc);color:#111}
+.tag.g{background:var(--up);color:#fff}
+.steps{padding-inline-start:22px;margin:6px 0}.steps li{padding:4px 0}
+</style>
+<h2>Nerede alınır?</h2>
+<p>Yön her borsada aynıdır. Fark iki yerde: <b>fiyat</b> ve <b>komisyon</b>.</p>
+<p class="small mute">Sağdaki rakam: 1.000 TL'lik "hemen al" işleminde ödeyeceğin komisyon.</p>
+<div id="exlist"></div>
+<p class="small mute" style="margin-top:10px">Komisyonlar standart kullanıcı içindir, Aralık 2026 itibarıyla. Garanti BBVA Kripto verisi Şubat 2026'dan. Oranlar değişebilir; almadan önce uygulamada kontrol et. Canlı fiyat bazı borsalarda telefona gelmeyebilir.</p>
+<button id="exr" type="button">Fiyatları yenile</button>
+<h3>Komisyonu düşürmenin yolu</h3>
+<p><b>Hemen al</b> (piyasa emri) en pahalısıdır. <b>Limit emir</b> ile fiyatı sen yazarsan daha az komisyon ödersin.</p>
+<h3>İlk alım adım adım</h3>
+<ol class="steps">
+<li>SPK'nın listesinde olan bir borsa seç. Listede olmayan yabancı sitelerden uzak dur.</li>
+<li>Uygulamayı indir, kimliğinle hesap aç.</li>
+<li>Kendi banka hesabından havale/EFT ile TL yatır.</li>
+<li>BTC/TRY sayfasını aç. "Limit" sekmesini seç.</li>
+<li>Fiyatı ve tutarı yaz, onayla.</li>
+<li>Küçük başla. Pusula "hazır" demeden büyük para koyma.</li>
+</ol>
+<p class="small"><a href="https://spk.gov.tr/kurumlar/kripto-varlik-hizmet-saglayicilar/faaliyette-bulunanlar-listesi" style="color:var(--acct)">SPK listesini aç</a> <span class="mute">· Listede olmak tam lisans anlamına gelmez, ama ilk kontrol budur.</span></p>
+</section>
+
+<section>
+<style>
+.hrs{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px;height:150px;margin-top:10px;position:relative}
+.hrs:after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;background:var(--ink)}
+.hc{position:relative}.hc b{position:absolute;left:0;right:0}
+.hl{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px;font-size:11px;color:var(--mute);margin-top:4px}
+.hl span{text-align:center}
+</style>
+<h2>Hangi saatte?</h2>
+<p class="small mute">Geçmiş veride her saatin ortalama hareketi. Türkiye saati.</p>
+<div class="hrs" id="hrs"></div>
+<div class="hl" id="hl"></div>
+<p id="hnote" style="margin-top:12px"></p>
+</section>
+
+<section>
+<h2>Geçmiş test</h2>
+<p class="small mute">İlk açılışta geçmiş veriyle kendini eğitirken sanal işlem de yaptı. Sonuç:</p>
+<div id="bt"></div>
+</section>
+
+<section>
+<style>.tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;align-items:baseline}.tr .s{font-weight:800;font-stretch:112%;width:3.2em}</style>
+<h2>İşlem geçmişi</h2>
+<div id="trades"></div>
+</section>
+
+<section id="set">
+<style>#set ol{padding-inline-start:22px;margin:6px 0}#set li{padding:4px 0}.topic{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--soft);padding:12px;margin:10px 0}.topic code{font-size:18px;font-weight:700;overflow-wrap:anywhere}</style>
+<h2>Bildirimler</h2>
+<p>Sanal alım veya satış olunca telefonuna bildirim gelsin:</p>
+<ol>
+<li>Play Store'dan <b>ntfy</b> uygulamasını indir.</li>
+<li>Uygulamada <b>+</b> düğmesine dokun.</li>
+<li>Bu kanal adını yaz ve <b>Subscribe</b> (Abone ol) de:</li>
+</ol>
+<div class="topic"><code id="stopic">—</code><button id="copyT" type="button">Kopyala</button></div>
+<h3>Ayarlar</h3>
+<p class="small" id="sinfo"></p>
+<p class="small mute">Bunları değiştirmek istersen bana yazman yeterli.</p>
+</section>
+
+<p class="small mute">Bu bir deneme ve öğrenme aracıdır, yatırım tavsiyesi değildir. Kripto paralarda gerçek para kaybedebilirsin.</p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const H=3600000,SYM='BTCTRY';
+const GH=location.hostname.endsWith('.github.io');
+const OWNER=GH?location.hostname.split('.')[0]:'firat-cpu';
+const REPO=GH?(location.pathname.split('/')[1]||'btc-pusula'):'btc-pusula';
+const STATE_URL=`https://raw.githubusercontent.com/${OWNER}/${REPO}/data/state.json`;
+const HOSTS=['https://data-api.binance.vision','https://api.binance.com'];
+const EX=[
+ {id:'midas',n:'Midas Kripto',mk:.15,tk:.15},
+ {id:'binance',n:'Binance TR',mk:.10,tk:.20,api:'binance'},
+ {id:'okx',n:'OKX TR',mk:.10,tk:.22,api:'okx'},
+ {id:'btcturk',n:'BtcTurk',mk:.12,tk:.24,api:'btcturk'},
+ {id:'paribu',n:'Paribu',mk:.12,tk:.28,api:'paribu'},
+ {id:'garanti',n:'Garanti BBVA Kripto',mk:.20,tk:.20}
+];
+const FN=['Son 1 saatlik hareket','Son 4 saatlik hareket','Son 24 saatlik hareket','Son 3 günlük hareket','Kısa-uzun ortalama farkı (MACD)','50 saatlik ortalamaya uzaklık','RSI (aşırı alım-satım)','Bollinger bandı konumu','Hacim patlaması','24 saatlik aralıktaki yeri','Günün saati','Günün saati'];
+let host=null,S=null,C=[],live=null,liveT=0,asks={},busy=false;
+
+const nf=new Intl.NumberFormat('tr-TR',{maximumFractionDigits:0});
+const nf2=new Intl.NumberFormat('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const tl=v=>'₺'+nf.format(v);
+const pc=(v,d=1)=>(v>0?'+':v<0?'−':'')+'%'+Math.abs(v).toFixed(d).replace('.',',');
+const pp=v=>'%'+Math.round(v*100);
+const fp=v=>'%'+v.toFixed(2).replace('.',',');
+const hm=t=>new Date(t).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'});
+const dm=t=>new Date(t).toLocaleString('tr-TR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'});
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ---------- veri ---------- */
+async function getJSON(url,ms=9000){
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),ms);
+  try{const r=await fetch(url,{signal:ac.signal,cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);return await r.json()}
+  finally{clearTimeout(tm)}
+}
+async function binGet(path){
+  const list=host?[host,...HOSTS.filter(h=>h!==host)]:HOSTS;let err;
+  for(const h of list){try{const d=await getJSON(h+path,7000);host=h;return d}catch(e){err=e}}
+  throw err;
+}
+const ASK={
+  binance:async()=>+(await binGet(`/api/v3/ticker/bookTicker?symbol=${SYM}`)).askPrice,
+  okx:async()=>+(await getJSON('https://www.okx.com/api/v5/market/ticker?instId=BTC-TRY',7000)).data[0].askPx,
+  btcturk:async()=>+(await getJSON('https://api.btcturk.com/api/v2/ticker?pairSymbol=BTCTRY',7000)).data[0].ask,
+  paribu:async()=>+(await getJSON('https://www.paribu.com/ticker',7000)).BTC_TL.lowestAsk
+};
+
+/* ---------- kasa kuralları (motorla aynı) ---------- */
+const maxA=()=>({t:.25,d:.5,c:1})[S.set.risk]||.5;
+const exOf=id=>EX.find(e=>e.id===id)||EX[0];
+function accOf(arr,n){const a=arr.slice(-n);if(!a.length)return null;let h=0;for(const q of a)if((q[1]>=.5)===(q[2]===1))h++;return h/a.length}
+const acc=n=>accOf(S.preds,n),acc24=n=>accOf(S.preds24,n);
+const BUY=.55,SELL=.47;
+const gateOk=()=>{const a=acc24(500);return S.preds24.length>=200&&a!=null&&a>=.52};
+function tgtOf(p,cur){const m=maxA();if(p>=BUY&&gateOk())return Math.max(cur,clamp((p-BUY)/.07,.3,1)*m);if(p<=SELL)return 0;return cur}
+
+/* ---------- akış ---------- */
+function status(txt,cls){$('status').textContent=txt;$('dot').className='dot '+(cls||'')}
+function showStatus(){
+  if(!S)return;
+  const age=(Date.now()-S.updated)/60000;
+  if(age>150)status(`Bulut ${Math.round(age/60)} saattir güncellemedi · son ${dm(S.updated)}`,'err');
+  else status(`Bulutta 7/24 çalışıyor · son güncelleme ${hm(S.updated)} · ${S.srcName||''} verisi`,'on');
+}
+async function loadState(){
+  const d=await getJSON(STATE_URL+'?t='+Date.now(),15000);
+  if(!d||!d.live)throw new Error('durum yok');
+  S=d;C=(S.chart||[]).map(q=>({t:q[0],c:q[1],o:q[2]}));
+}
+async function refresh(first){
+  if(busy)return;busy=true;
+  try{await loadState();showStatus()}
+  catch(e){
+    if(!S)status('Bulut henüz ilk çalışmasını yapmadı ya da veri alınamadı. Birkaç dakika sonra yenile.','err');
+    else status('Güncelleme alınamadı. Eski veriler gösteriliyor.','err');
+  }
+  try{const d=await binGet(`/api/v3/ticker/price?symbol=${SYM}`);const v=+d.price;if(v>0){live=v;liveT=Date.now()}}catch(e){}
+  busy=false;
+  if(S){render();if(first)loadAsks()}
+}
+async function loadAsks(){
+  $('exr').disabled=true;
+  const ids=Object.keys(ASK);
+  const res=await Promise.allSettled(ids.map(id=>ASK[id]()));
+  asks={};res.forEach((r,i)=>{if(r.status==='fulfilled'&&isFinite(r.value)&&r.value>0)asks[ids[i]]=r.value});
+  $('exr').disabled=false;renderEx();
+}
+
+/* ---------- çizim ---------- */
+function curPx(){const last=C.filter(k=>k.t<=S.last).pop();return live||(last&&last.c)||0}
+function render(){
+  if(!S||!S.live)return;
+  const px=curPx();
+  $('price').textContent=px?tl(px):'—';
+  const ago=C.find(k=>k.t>=S.last-23*H);
+  if(ago&&px){const v=(px/ago.o-1)*100;$('chg').textContent='24 saat: '+pc(v,2);$('chg').className=v>=0?'up':'dn'}
+  renderPred(px);renderKasa(px);drawChart(px);renderKarne();renderHours();renderBt();renderTrades();renderSet();renderEx();
+}
+function renderPred(px){
+  const P=S.pend;if(!P)return;
+  const show=(a,b,v)=>{const u=v>=.5;$(a).textContent=pp(u?v:1-v);$(a).className='num big '+(u?'up':'dn');$(b).textContent=u?'yükselir':'düşer';$(b).className='num hd '+(u?'up':'dn')};
+  show('p1','d1',P.p);show('p24','d24',P.p24);
+  const p=P.p24;
+  const due=P.t+2*H,min=Math.max(0,Math.round((due-Date.now())/60000));
+  $('pcount').textContent=`Yeni tahmin ${hm(due)}'de · ${min} dk sonra`;
+  $('needle').style.left=clamp(50+(p-.5)*400,2,98)+'%';
+  const L=S.live,val=L.tl+L.btc*px,cur=val>0?L.btc*px/val:0,tg=tgtOf(p,cur);
+  const chip=$('chip');let txt,cl,act;const a2=acc24(500)||0;
+  if(p>=BUY&&gateOk()){txt='AL';cl='al';act=`Bu tahmine göre ${tl(S.set.cap)} bütçenin <b>${tl(tg*S.set.cap)}</b>'si BTC'de olmalı (kasanın ${pp(tg)}'i).`}
+  else if(p>=BUY){txt='BEKLE';cl='bek';act=`Yükseliş bekliyor, ama 24 saatlik tahminlerde isabeti ${pp(a2)}. %52'yi geçmeden alım yapmaz, sadece öğrenir.`}
+  else if(p<=SELL){txt=cur>0?'SAT':'ALMA';cl='sat';act=cur>0?'Elindeki sanal BTC\'yi satıp nakde geçer.':'Düşüş bekliyor. Nakitte bekler.'}
+  else{txt=cur>0?'TUT':'BEKLE';cl='bek';act=cur>0?'Sinyal zayıf. Elindekini tutar.':'Sinyal zayıf. Bir şey yapmaz, bekler.'}
+  chip.textContent=txt;chip.className='chip '+cl;
+  $('pact').innerHTML=act+` <span class="mute small">Şu an kasada ${tl(L.btc*px)} BTC var.</span>`;
+  const R=S.lastRes;
+  $('plast').textContent=R?`Son tahmin (${hm(R.t)}–${hm(R.t+H)}): ${pp(R.p>=.5?R.p:1-R.p)} ${R.p>=.5?'yükselir':'düşer'} dedi. Fiyat %${Math.abs(R.r).toFixed(2).replace('.',',')} ${R.y?'yükseldi':'düştü'}. ${R.hit?'✓ Doğru':'✗ Yanlış'}. Bundan da öğrendi.`:'';
+  const w=S.m24.w,x=P.x,ct=FN.map((n,k)=>({n,v:w[k]*x[k]}));
+  ct[10].v+=ct[11].v;ct.pop();
+  ct.sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));
+  const top=ct.slice(0,5),mx=Math.max(1e-6,...top.map(c=>Math.abs(c.v)));
+  $('why').innerHTML=top.map(c=>{const wd=Math.abs(c.v)/mx*50;return `<div class="bar"><span>${c.n}</span><div class="track"><b style="${c.v>=0?'left:50%':'right:50%'};width:${wd}%;background:var(${c.v>=0?'--up':'--dn'})"></b></div></div>`}).join('');
+}
+function renderKasa(px){
+  const L=S.live,val=L.tl+L.btc*px,ret=(val/L.cap-1)*100,hold=(px/L.p0-1)*100;
+  const days=(Date.now()-L.t0)/864e5;
+  $('ksince').textContent=`${dm(L.t0)} tarihinde ${tl(L.cap)} ile başladı · ${days<1?Math.round(days*24)+' saat':nf2.format(days)+' gün'} oldu`;
+  $('kval').textContent=tl(val);
+  $('kchg').textContent=pc(ret,2);$('kchg').className='num '+(ret>=0?'up':'dn');
+  $('kret').textContent=pc(ret,2);$('kret').className='num '+(ret>=0?'up':'dn');
+  $('khold').textContent=pc(hold,2);$('khold').className='num '+(hold>=0?'up':'dn');
+  const btcV=L.btc*px;$('ksplit').style.width=(val>0?btcV/val*100:0)+'%';
+  $('kbtc').innerHTML=`<span class="acc">■</span> BTC: ${tl(btcV)} (${L.btc.toFixed(6).replace('.',',')} BTC)`;
+  $('ktl').textContent='Nakit: '+tl(L.tl);
+  $('ktr').textContent=L.n+' işlem';$('kfee').textContent='Ödenen komisyon: '+tl(L.fees);
+  const a5=acc24(500)||0;
+  const ck=[[S.tot24>=500,`En az 500 tane 24 saatlik tahmin yaptı (${nf.format(S.tot24)})`],
+    [a5>=.53,`24 saatlik tahminlerde isabet %53+ (şu an ${pp(a5)})`],
+    [days>=14,`Sanal kasa en az 14 gündür çalışıyor`],
+    [days>=1&&ret>hold,`Sanal kasa al-tut'u geçiyor`]];
+  $('ready').innerHTML=ck.map(c=>`<li><span class="${c[0]?'up':'dn'}">${c[0]?'✓':'✗'}</span><span>${c[1]}</span></li>`).join('');
+  const ok=ck.every(c=>c[0]);
+  $('readyMsg').innerHTML=ok?'<b class="up">Küçük bir miktarla denemeye hazır görünüyor.</b> Yine de garanti yok.':'<b>Henüz değil.</b> Sanal parayla öğrenmeye devam.';
+}
+function svgSize(el){return {W:Math.max(280,el.clientWidth||340),Hh:+el.getAttribute('height')}}
+function drawChart(px){
+  const el=$('chart'),{W,Hh}=svgSize(el);
+  const d=C.filter(k=>k.t<=S.last).slice(-72).map(k=>({t:k.t+H,c:k.c}));
+  if(px&&liveT)d.push({t:liveT,c:px});
+  if(d.length<2){el.innerHTML='';return}
+  const t0=d[0].t,t1=d[d.length-1].t;
+  let lo=Math.min(...d.map(q=>q.c)),hi=Math.max(...d.map(q=>q.c));const pad=(hi-lo)*.12||hi*.01;lo-=pad;hi+=pad;
+  const L=8,R=W-8,T=10,B=Hh-24;
+  const X=t=>L+(t-t0)/(t1-t0||1)*(R-L),Y=v=>B-(v-lo)/(hi-lo)*(B-T);
+  const line=d.map((q,i)=>(i?'L':'M')+X(q.t).toFixed(1)+' '+Y(q.c).toFixed(1)).join('');
+  const tr=[...(S.bt?S.bt.tr:[]),...S.live.tr].filter(q=>q[0]>=t0&&q[0]<=t1);
+  const mk=tr.map(q=>{const x=X(q[0]),y=Y(q[2]);return q[1]?`<path d="M${x-7} ${y+15}L${x+7} ${y+15}L${x} ${y+4}Z" fill="var(--up)"/>`:`<path d="M${x-7} ${y-15}L${x+7} ${y-15}L${x} ${y-4}Z" fill="var(--dn)"/>`}).join('');
+  el.innerHTML=`<path d="${line}L${X(t1)} ${B}L${X(t0)} ${B}Z" fill="var(--acc)" opacity=".13"/>`+
+   `<path d="${line}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round"/>`+mk+
+   `<line x1="${L}" x2="${R}" y1="${B}" y2="${B}" stroke="var(--line)"/>`+
+   `<text x="${L}" y="${T+12}">${tl(hi-pad)}</text><text x="${L}" y="${B-6}">${tl(lo+pad)}</text>`+
+   `<text x="${L}" y="${Hh-6}">${dm(t0)}</text><text x="${R}" y="${Hh-6}" text-anchor="end">Şimdi</text>`;
+}
+function renderKarne(){
+  const f=a=>a==null?'—':pp(a),col=a=>a==null?'num':'num '+(a>=.53?'up':a<.5?'dn':'');
+  [['a24',acc(24)],['a100',acc(100)],['aall',S.tot?S.hit/S.tot:null],['b100',acc24(100)],['b500',acc24(500)],['ball',S.tot24?S.hit24/S.tot24:null]].forEach(([id,a])=>{$(id).textContent=f(a);$(id).className=col(a)});
+  $('atot').textContent=`Toplam ${nf.format(S.tot+S.tot24)} tahmin yaptı ve hepsinden öğrendi.`;
+  const el=$('curve'),{W,Hh}=svgSize(el),d=S.curve;
+  if(d.length<2){el.innerHTML='<text x="0" y="20">Eğri birkaç saat sonra oluşacak.</text>';return}
+  const lo=.36,hi=.66,L=34,R=W-6,T=8,B=Hh-22,t0=d[0][0],t1=d[d.length-1][0];
+  const X=t=>L+(t-t0)/(t1-t0||1)*(R-L),Y=v=>B-(clamp(v,lo,hi)-lo)/(hi-lo)*(B-T);
+  const ln=d.map((q,i)=>(i?'L':'M')+X(q[0]).toFixed(1)+' '+Y(q[1]).toFixed(1)).join('');
+  const d2=d.filter(q=>q[2]!=null),ln2=d2.map((q,i)=>(i?'L':'M')+X(q[0]).toFixed(1)+' '+Y(q[2]).toFixed(1)).join('');
+  const lt=S.live.t0,lx=X(lt);
+  el.innerHTML=[.4,.5,.6].map(v=>`<line x1="${L}" x2="${R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" ${v===.5?'stroke-dasharray="5 4" stroke-width="2"':''}/><text x="0" y="${Y(v)+4}">%${Math.round(v*100)}</text>`).join('')+
+   (lt>t0&&lt<t1?`<line x1="${lx}" x2="${lx}" y1="${T}" y2="${B}" stroke="var(--acc)" stroke-width="2"/><text x="${lx+4}" y="${T+10}">canlı başladı</text>`:'')+
+   (d2.length>1?`<path d="${ln2}" fill="none" stroke="var(--acc)" stroke-width="3"/>`:'')+
+   `<path d="${ln}" fill="none" stroke="var(--ink)" stroke-width="1.6"/>`+
+   `<text x="${L}" y="${Hh-4}">${dm(t0)}</text><text x="${R}" y="${Hh-4}" text-anchor="end">${dm(t1)}</text>`;
+}
+function renderHours(){
+  const h=S.hr,av=h.n.map((n,i)=>n?h.s[i]/n*100:0),mx=Math.max(1e-6,...av.map(Math.abs));
+  $('hrs').innerHTML=av.map((v,i)=>{const ht=Math.abs(v)/mx*48;return `<div class="hc" title="${String(i).padStart(2,'0')}:00 ${pc(v,3)}"><b style="${v>=0?'bottom:50%':'top:50%'};height:${ht}%;background:var(${v>=0?'--up':'--dn'})"></b></div>`}).join('');
+  $('hl').innerHTML=av.map((v,i)=>`<span>${i%3===0?String(i).padStart(2,'0'):''}</span>`).join('');
+  const tot=h.n.reduce((a,b)=>a+b,0);if(tot<48){$('hnote').textContent='';return}
+  let b=0,w=0;av.forEach((v,i)=>{if(v>av[b])b=i;if(v<av[w])w=i});
+  const ub=h.n[b]?h.u[b]/h.n[b]:0;
+  $('hnote').innerHTML=`En iyi saat <b class="up">${String(b).padStart(2,'0')}:00</b>: ortalama ${pc(av[b],3)}, ${pp(ub)} ihtimalle yükselmiş. En kötü saat <b class="dn">${String(w).padStart(2,'0')}:00</b>: ${pc(av[w],3)}. <span class="mute">Farklar çok küçük. Büyük ölçüde şansa bağlı olabilir; tek başına alım sebebi değil.</span>`;
+}
+function renderBt(){
+  const b=S.bts;if(!b){$('bt').innerHTML='<p class="small mute">Geçmiş test için yeterli veri yoktu.</p>';return}
+  const mx=Math.max(Math.abs(b.ret),Math.abs(b.hold),1);
+  const row=(n,v)=>`<div class="bar"><span><b>${n}</b> ${pc(v,1)}</span><div class="track" style="height:18px"><b style="${v>=0?'left:50%':'right:50%'};width:${Math.abs(v)/mx*50}%;background:var(${v>=0?'--up':'--dn'})"></b></div></div>`;
+  $('bt').innerHTML=row('Pusula',b.ret)+row('Al-tut',b.hold)+`<p class="small mute" style="margin-top:8px">${nf.format(b.days)} gün · ${b.n} işlem · ${tl(b.fees)} komisyon · isabet ${pp(b.acc||0)}. ${b.ret>b.hold?'Bu dönemde al-tut\'u geçti.':'Bu dönemde al-tut daha iyiydi.'} Geçmiş başarı geleceği garanti etmez.</p>`;
+}
+function renderTrades(){
+  const t=S.live.tr.slice(-30).reverse();
+  $('trades').innerHTML=t.length?t.map(q=>`<div class="tr"><span class="s ${q[1]?'up':'dn'}">${q[1]?'AL':'SAT'}</span><span>${tl(q[3])} <span class="mute small">· fiyat ${tl(q[2])} · güven ${pp(q[1]?q[4]:1-q[4])}</span></span><span class="mute small">${dm(q[0])}</span></div>`).join(''):'<p class="mute">Henüz işlem yok. İlk güçlü sinyali bekliyor.</p>';
+}
+function renderSet(){
+  const r={t:'Temkinli (en fazla %25)',d:'Dengeli (en fazla %50)',c:'Cesur (en fazla %100)'}[S.set.risk]||'';
+  $('stopic').textContent=S.topic||'—';
+  $('sinfo').innerHTML=`Sanal başlangıç parası: <b>${tl(S.live.cap)}</b><br>Risk: <b>${r}</b><br>Komisyon: <b>${exOf(S.set.ex).n} (${fp(exOf(S.set.ex).tk)})</b>`;
+}
+function renderEx(){
+  if(!S)return;
+  const known=Object.values(asks),minA=known.length?Math.min(...known):0;
+  const minT=Math.min(...EX.map(e=>e.tk)),minM=Math.min(...EX.map(e=>e.mk));
+  const rows=[...EX].sort((a,b)=>a.tk-b.tk);
+  $('exlist').innerHTML=rows.map(e=>{
+    const a=asks[e.id];
+    const tags=(e.tk===minT?'<span class="tag g">En düşük komisyon</span>':'')+(a&&a===minA&&known.length>1?'<span class="tag">En ucuz fiyat</span>':'')+(e.id===S.set.ex?'<span class="tag" style="background:var(--ink);color:var(--bg)">Pusula bununla deniyor</span>':'');
+    const pr=a?`Alış fiyatı ${tl(a)}`:(e.api?'Canlı fiyat alınamadı':'Canlı fiyat uygulamada');
+    return `<div class="ex"><div><span class="nm">${e.n}</span>${tags}<div class="small mute">${pr} · Hemen al ${fp(e.tk)} · Limit ${fp(e.mk)}${e.mk===minM?' (en düşük)':''}</div></div><div class="fee"><div class="num">${nf2.format(e.tk*10)} ₺</div><div class="small mute">komisyon</div></div></div>`;
+  }).join('');
+}
+
+/* ---------- olaylar ---------- */
+$('exr').addEventListener('click',loadAsks);
+$('copyT').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(S&&S.topic||'');$('copyT').textContent='Kopyalandı'}catch(e){$('copyT').textContent='Elle kopyala'}setTimeout(()=>$('copyT').textContent='Kopyala',2500)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+setInterval(()=>refresh(),300000);
+setInterval(()=>{if(S){showStatus();renderPred(curPx())}},30000);
+const ro=new ResizeObserver(()=>{if(S){drawChart(curPx());renderKarne()}});ro.observe($('chart'));
+refresh(true);
+}
+</script>
+</body>
+</html>

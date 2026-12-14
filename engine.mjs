@@ -1,0 +1,237 @@
+// BTC Pusula bulut motoru: her saat GitHub Actions tarafından çalıştırılır.
+// state.json okur, yeni saatleri işler, sanal işlem yapar, bildirim gönderir, state.json yazar.
+import fs from 'node:fs';
+
+const H = 3600000, SYM = 'BTCTRY', FILE = 'state.json';
+const CFG = {
+  cap: +(process.env.CAP || 10000),
+  risk: process.env.RISK || 'd',
+  ex: process.env.EX || 'midas',
+  topic: process.env.NTFY_TOPIC || '',
+  page: process.env.PAGE_URL || ''
+};
+const EX = [
+  { id: 'midas', n: 'Midas Kripto', mk: .15, tk: .15 },
+  { id: 'binance', n: 'Binance TR', mk: .10, tk: .20 },
+  { id: 'okx', n: 'OKX TR', mk: .10, tk: .22 },
+  { id: 'btcturk', n: 'BtcTurk', mk: .12, tk: .24 },
+  { id: 'paribu', n: 'Paribu', mk: .12, tk: .28 },
+  { id: 'garanti', n: 'Garanti BBVA Kripto', mk: .20, tk: .20 }
+];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const trH = t => (new Date(t).getUTCHours() + 3) % 24;
+const nf = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 });
+const tl = v => nf.format(v) + ' TL';
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+
+/* ---------- veri kaynakları ---------- */
+async function getJSON(url, ms = 15000) {
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ac.signal, headers: { 'user-agent': 'btc-pusula' } });
+    if (!r.ok) throw new Error(url.split('?')[0] + ' -> HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(tm) }
+}
+const SOURCES = {
+  async binance(start) {
+    for (const host of ['https://data-api.binance.vision', 'https://api.binance.com']) {
+      try {
+        const out = []; let s = start;
+        for (let pg = 0; pg < 5; pg++) {
+          const d = await getJSON(`${host}/api/v3/klines?symbol=${SYM}&interval=1h&limit=1000&startTime=${s}`);
+          if (!Array.isArray(d)) throw new Error('beklenmeyen yanıt');
+          for (const k of d) out.push({ t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] });
+          if (d.length < 1000) break;
+          s = +d[d.length - 1][0] + H; if (s > Date.now()) break;
+        }
+        if (out.length) return out;
+      } catch (e) { log('binance', host, e.message) }
+    }
+    throw new Error('binance yok');
+  },
+  async btcturk(start) {
+    const out = [];
+    for (let s = start; s < Date.now(); s += 1000 * H) {
+      const e = Math.min(Date.now(), s + 1000 * H);
+      const d = await getJSON(`https://graph-api.btcturk.com/v1/klines/history?symbol=BTCTRY&resolution=60&from=${Math.floor(s / 1000)}&to=${Math.floor(e / 1000)}`);
+      if (!d || !Array.isArray(d.t)) throw new Error('btcturk beklenmeyen yanıt');
+      for (let i = 0; i < d.t.length; i++) out.push({ t: +d.t[i] * 1000, o: +d.o[i], h: +d.h[i], l: +d.l[i], c: +d.c[i], v: +(d.v ? d.v[i] : 0) || 0 });
+    }
+    const m = new Map(out.filter(k => k.t % H === 0 && k.c > 0).map(k => [k.t, k]));
+    const a = [...m.values()].sort((x, y) => x.t - y.t);
+    if (!a.length) throw new Error('btcturk boş');
+    return a;
+  },
+  async coingecko(start) {
+    const days = clamp(Math.ceil((Date.now() - start) / 864e5) + 1, 2, 90);
+    const d = await getJSON(`https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=try&days=${days}`);
+    const m = new Map();
+    for (const [ts, p] of d.prices) { const t = Math.floor(ts / H) * H, b = m.get(t); if (!b) m.set(t, { t, o: p, h: p, l: p, c: p, v: 0 }); else { b.h = Math.max(b.h, p); b.l = Math.min(b.l, p); b.c = p } }
+    const a = [...m.values()].sort((x, y) => x.t - y.t);
+    for (let i = 1; i < a.length; i++) if (a[i].o === a[i].c) a[i].o = a[i - 1].c;
+    return a.filter(x => x.t >= start);
+  }
+};
+const SRC_NAMES = { binance: 'Binance', btcturk: 'BtcTurk', coingecko: 'CoinGecko' };
+async function klines(start, prefer) {
+  const order = [prefer, 'binance', 'btcturk', 'coingecko'].filter((v, i, a) => v && a.indexOf(v) === i);
+  for (const id of order) {
+    try { const r = await SOURCES[id](start); if (r.length) return { K: r.filter(k => k.t >= start), src: id } }
+    catch (e) { log('kaynak hatası', id, e.message) }
+  }
+  throw new Error('Hiçbir veri kaynağına ulaşılamadı');
+}
+
+/* ---------- göstergeler ve model ---------- */
+function ind(K) {
+  const n = K.length, c = K.map(k => k.c);
+  const ema = p => { const a = new Array(n), q = 2 / (p + 1); let e = c[0]; for (let i = 0; i < n; i++) { e = i ? c[i] * q + e * (1 - q) : c[0]; a[i] = e } return a };
+  const rsi = new Array(n).fill(50); let ag = 0, al = 0;
+  for (let i = 1; i < n; i++) {
+    const d = c[i] - c[i - 1], g = d > 0 ? d : 0, l = d < 0 ? -d : 0;
+    if (i <= 14) { ag += g / 14; al += l / 14 } else { ag = (ag * 13 + g) / 14; al = (al * 13 + l) / 14 }
+    if (i >= 14) rsi[i] = al === 0 ? 100 : 100 - 100 / (1 + ag / al);
+  }
+  return { c, e12: ema(12), e26: ema(26), e50: ema(50), rsi };
+}
+function feats(K, I, i) {
+  const c = I.c, th = Math.tanh; let mu = 0; const lr = [];
+  for (let j = i - 23; j <= i; j++) { const r = Math.log(c[j] / c[j - 1]); lr.push(r); mu += r / 24 }
+  let s = 0; for (const r of lr) s += (r - mu) ** 2; s = Math.max(Math.sqrt(s / 24), 1e-4);
+  const r = k => Math.log(c[i] / c[i - k]);
+  let sm = 0; for (let j = i - 19; j <= i; j++) sm += c[j]; sm /= 20;
+  let sd = 0; for (let j = i - 19; j <= i; j++) sd += (c[j] - sm) ** 2; sd = Math.sqrt(sd / 20) || 1;
+  let vs = 0; for (let j = i - 24; j < i; j++) vs += K[j].v; const va = vs / 24;
+  const vf = va > 0 && K[i].v > 0 ? th(Math.log(K[i].v / va)) * Math.sign(K[i].c - K[i].o) : 0;
+  let hi = -Infinity, lo = Infinity; for (let j = i - 23; j <= i; j++) { hi = Math.max(hi, K[j].h); lo = Math.min(lo, K[j].l) }
+  const ang = 2 * Math.PI * trH(K[i].t + H) / 24;
+  return [th(r(1) / s), th(r(4) / (s * 2)), th(r(24) / (s * 4.9)), th(r(72) / (s * 8.5)),
+    th(((I.e12[i] - I.e26[i]) / c[i]) / (s * 2)), th(((c[i] - I.e50[i]) / c[i]) / (s * 5)),
+    (I.rsi[i] - 50) / 50, clamp((c[i] - sm) / (2 * sd), -1, 1), vf,
+    hi > lo ? ((c[i] - lo) / (hi - lo)) * 2 - 1 : 0, Math.sin(ang) * .5, Math.cos(ang) * .5];
+}
+const sig = z => 1 / (1 + Math.exp(-z));
+function predict(m, x) { let z = m.b; for (let k = 0; k < x.length; k++) z += m.w[k] * x[k]; return sig(z) }
+function learn(m, x, y, sc = 1) {
+  const g = y - predict(m, x), lr = sc * Math.max(.008, .04 / Math.sqrt(1 + m.n / 400));
+  for (let k = 0; k < x.length; k++) m.w[k] += lr * (g * x[k] - .004 / sc * m.w[k]);
+  m.b += lr * .2 * g; m.n++;
+}
+
+/* ---------- sanal kasa ---------- */
+let S;
+const maxA = () => ({ t: .25, d: .5, c: 1 })[S.set.risk] || .5;
+const exOf = id => EX.find(e => e.id === id) || EX[0];
+const newPort = (cap, t, p) => ({ cap, t0: t, p0: p, tl: cap, btc: 0, fees: 0, n: 0, tr: [] });
+function accOf(arr, n) { const a = arr.slice(-n); if (!a.length) return null; let h = 0; for (const q of a) if ((q[1] >= .5) === (q[2] === 1)) h++; return h / a.length }
+const acc = n => accOf(S.preds, n), acc24 = n => accOf(S.preds24, n);
+const BUY = .55, SELL = .47, GATE = .52;
+const gateOk = () => { const a = acc24(500); return S.preds24.length >= 200 && a != null && a >= GATE };
+function tgtOf(p, cur) { const m = maxA(); if (p >= BUY && gateOk()) return Math.max(cur, clamp((p - BUY) / .07, .3, 1) * m); if (p <= SELL) return 0; return cur }
+function decide(P, p, price, t) {
+  const val = P.tl + P.btc * price; if (val <= 0) return;
+  const cur = P.btc * price / val, tg = tgtOf(p, cur), f = exOf(S.set.ex).tk / 100;
+  if (tg === 0 && P.btc * price > 1) { const b = P.btc, g = b * price, fe = g * f; P.btc = 0; P.tl += g - fe; P.fees += fe; P.tr.push([t, 0, price, g, +p.toFixed(4)]) }
+  else if (tg - cur >= .3 * maxA()) { const a = Math.min((tg - cur) * val, P.tl); if (a < 10) return; const fe = a * f; P.tl -= a; P.btc += (a - fe) / price; P.fees += fe; P.tr.push([t, 1, price, a, +p.toFixed(4)]) }
+  else return;
+  P.n++; if (P.tr.length > 200) P.tr.shift();
+}
+function fresh() {
+  const nm = () => ({ w: new Array(12).fill(0), b: 0, n: 0 });
+  return { v: 2, m: nm(), m24: nm(), pend: null, q24: [], last: 0, preds: [], preds24: [], curve: [], tot: 0, hit: 0, tot24: 0, hit24: 0,
+    hr: { n: new Array(24).fill(0), s: new Array(24).fill(0), u: new Array(24).fill(0) },
+    live: null, bt: null, bts: null, lastRes: null, set: { cap: CFG.cap, risk: CFG.risk, ex: CFG.ex } };
+}
+function proc(K) {
+  if (K.length < 81) return 0;
+  const I = ind(K), now = Date.now(); let n = 0;
+  for (let i = 80; i < K.length; i++) {
+    const k = K[i];
+    if (k.t <= S.last) continue;
+    if (k.t + H > now - 5000) break;
+    const hr = trH(k.t), ret = k.c / k.o - 1; S.hr.n[hr]++; S.hr.s[hr] += ret; if (ret > 0) S.hr.u[hr]++;
+    const pv = K[i - 1];
+    if (S.pend && S.pend.t === pv.t && k.c !== pv.c) {
+      const y = k.c > pv.c ? 1 : 0, hit = (S.pend.p >= .5) === (y === 1), r = (k.c / pv.c - 1) * 100;
+      S.tot++; if (hit) S.hit++;
+      S.preds.push([k.t, +S.pend.p.toFixed(4), y, +r.toFixed(3)]); if (S.preds.length > 800) S.preds.shift();
+      learn(S.m, S.pend.x, y, .5);
+      if (S.tot % 12 === 0 && S.preds.length >= 60) { S.curve.push([k.t, +acc(200).toFixed(4), S.preds24.length >= 60 ? +acc24(500).toFixed(4) : null]); if (S.curve.length > 500) S.curve.shift() }
+      S.lastRes = { t: k.t, p: S.pend.p, y, r, hit };
+    }
+    while (S.q24.length && S.q24[0].t <= k.t - 24 * H) {
+      const e = S.q24.shift();
+      if (e.t === k.t - 24 * H && k.c !== e.c) {
+        const y = k.c > e.c ? 1 : 0; S.tot24++; if ((e.p >= .5) === (y === 1)) S.hit24++;
+        S.preds24.push([k.t, e.p, y, +((k.c / e.c - 1) * 100).toFixed(3)]); if (S.preds24.length > 800) S.preds24.shift();
+        learn(S.m24, e.x, y, .12);
+      }
+    }
+    const x = feats(K, I, i), p = predict(S.m, x), p24 = predict(S.m24, x);
+    S.pend = { t: k.t, p, p24, x: x.map(v => +v.toFixed(5)), c: k.c };
+    S.q24.push({ t: k.t, p: +p24.toFixed(4), x: x.map(v => +v.toFixed(5)), c: k.c });
+    let P = S.live;
+    if (!P && S.tot24 >= 300) { if (!S.bt) S.bt = newPort(S.set.cap, k.t + H, k.c); P = S.bt }
+    if (P) decide(P, p24, k.c, k.t + H);
+    S.last = k.t; n++;
+  }
+  return n;
+}
+
+/* ---------- bildirim ---------- */
+async function notify(title, message, tags) {
+  if (!CFG.topic) return;
+  try {
+    const r = await fetch('https://ntfy.sh/', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ topic: CFG.topic, title, message, tags, click: CFG.page || undefined }) });
+    log('bildirim', title, r.status);
+  } catch (e) { log('bildirim hatası', e.message) }
+}
+function readyNow() {
+  const L = S.live, last = S.chart && S.chart.length ? S.chart[S.chart.length - 1][1] : L.p0;
+  const val = L.tl + L.btc * last, days = (Date.now() - L.t0) / 864e5;
+  return S.tot24 >= 500 && (acc24(500) || 0) >= .53 && days >= 14 && (val / L.cap - 1) > (last / L.p0 - 1);
+}
+
+/* ---------- ana akış ---------- */
+async function main() {
+  try { S = JSON.parse(fs.readFileSync(FILE, 'utf8')) } catch { S = null }
+  let firstRun = false;
+  if (!S || S.v !== 2) {
+    firstRun = true; S = fresh();
+    const { K, src } = await klines(Date.now() - 3000 * H);
+    log('ilk eğitim', K.length, 'saat, kaynak', src);
+    proc(K); S.src = src;
+    const lc = K.filter(k => k.t <= S.last).pop();
+    if (!lc) throw new Error('yetersiz veri');
+    if (S.bt) { const b = S.bt, v = b.tl + b.btc * lc.c; S.bts = { days: (S.last + H - b.t0) / 864e5, ret: (v / b.cap - 1) * 100, hold: (lc.c / b.p0 - 1) * 100, n: b.n, fees: b.fees, acc: acc24(800) } }
+    S.live = newPort(S.set.cap, S.last + H, lc.c);
+    S.chart = K.filter(k => k.t <= S.last).slice(-80).map(k => [k.t, k.c, k.o]);
+  } else {
+    S.set.risk = CFG.risk; S.set.ex = CFG.ex;
+    const { K, src } = await klines(Math.max(S.last - 90 * H, Date.now() - 3000 * H), S.src);
+    if (K.length && K[0].t > S.last) S.pend = null;
+    const before = S.live.n, wasReady = !!S.ready;
+    const n = proc(K); S.src = src;
+    const m = new Map((S.chart || []).map(q => [q[0], q]));
+    for (const k of K) if (k.t <= S.last) m.set(k.t, [k.t, k.c, k.o]);
+    S.chart = [...m.values()].sort((a, b) => a[0] - b[0]).slice(-80);
+    log('işlenen yeni saat:', n, 'kaynak', src);
+    const newTr = S.live.tr.slice(Math.max(0, S.live.tr.length - (S.live.n - before)));
+    for (const q of newTr.slice(-3)) {
+      const buy = q[1] === 1, conf = buy ? q[4] : 1 - q[4];
+      await notify(`BTC Pusula: ${buy ? 'AL' : 'SAT'} (sanal)`,
+        `${buy ? 'Sanal alım' : 'Sanal satış'}: ${tl(q[3])}\nFiyat: ${tl(q[2])}\n24 saatlik ${buy ? 'yükseliş' : 'düşüş'} ihtimali: %${Math.round(conf * 100)}\nGerçek para değil, deneme.`,
+        [buy ? 'chart_with_upwards_trend' : 'chart_with_downwards_trend']);
+    }
+    S.ready = readyNow();
+    if (S.ready && !wasReady) await notify('BTC Pusula: hazır görünüyor', 'Gerçek paraya hazırlık şartlarının hepsi sağlandı. Yine de küçük miktarla başla.', ['white_check_mark']);
+  }
+  if (S.bt) S.bt.tr = S.bt.tr.slice(-60);
+  S.updated = Date.now(); S.srcName = SRC_NAMES[S.src] || S.src; S.topic = CFG.topic;
+  fs.writeFileSync(FILE, JSON.stringify(S));
+  log('kaydedildi', (fs.statSync(FILE).size / 1024).toFixed(1) + ' KB', 'tahmin1', S.tot, 'tahmin24', S.tot24, 'işlem', S.live.n);
+  if (firstRun) await notify('BTC Pusula bulutta çalışıyor', 'Kurulum tamam. Her saat kendisi tahmin yapıp öğrenecek. Sanal alım veya satış olunca buraya bildirim gelecek.', ['rocket']);
+}
+main().catch(e => { console.error('HATA:', e.message); process.exit(1) });
