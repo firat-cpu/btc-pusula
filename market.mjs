@@ -7,7 +7,10 @@ const H = 3600000;
 const MIN_QV = 1e6;            // 24 saatlik TL hacmi bundan düşükse önerme
 const HOLD = 72;               // sinyal sonucu için en fazla 72 saat bekle
 const NOTE_COOL = 6 * H;       // aynı çift için bildirim arası
-const FEE = 0.004;             // alış + satış komisyonu (yaklaşık %0,2 + %0,2)
+const FEE = 0.004;
+const GOOD = 3;                // bildirim için en az olası kazanç (%)
+const HIGH = 10;               // kuruşluk (1 TL altı) çiftleri göstermek için en az olası kazanç (%)
+const MIN_RR = 1.5;            // olası kazanç / olası kayıp             // alış + satış komisyonu (yaklaşık %0,2 + %0,2)
 
 const nfCache = {};
 export function fmtP(p) {
@@ -210,13 +213,20 @@ export async function runMarket({ bnGet, prev, notify, log, bnName }) {
   }
   M.open = still; M.hist = M.hist.slice(-200);
   // her çifti analiz et
-  const notes = [];
+  const notes = []; let hidden = 0;
   for (const x of T) {
     const K = Kmap[x.s];
     const r = K && K.length >= 120 ? analyze(K.slice(-400), x.p, x.qv, M.stats) : null;
     const row = { s: x.s, b: x.b, p: x.p, ch: +x.ch.toFixed(2), qv: Math.round(x.qv) };
     if (!r) { M.pairs.push({ ...row, col: 'n', lbl: 'Veri yetersiz', why: 'Bu çift için yeterli grafik verisi yok.' }); continue }
+    const entry = r.col === 'g' ? x.p : (r.buy != null ? r.buy : r.brk);
+    const gain = r.tgt != null && entry ? (r.tgt / entry - 1) * 100 : null;
+    const risk = r.stop != null && entry ? (1 - r.stop / entry) * 100 : null;
+    const rrr = gain != null && risk > 0 ? gain / risk : null;
+    // kuruşluk çiftler: sadece olası kazanç yüksekse göster
+    if (x.p < 1 && !((r.col === 'g' || r.col === 'y') && gain != null && gain >= HIGH)) { hidden++; continue }
     if (r.setup === 'hacim') { M.pairs.push({ ...row, col: 'r', setup: 'hacim', lbl: r.lbl, why: r.why }); continue }
+    row.gain = gain != null ? +gain.toFixed(2) : null; row.risk = risk != null ? +risk.toFixed(2) : null; row.rr = rrr != null ? +rrr.toFixed(2) : null;
     const ps = M.pst[x.s] && M.pst[x.s][r.setup], gs = M.stats[r.setup];
     const rr = (v) => v == null ? null : +(+v).toPrecision(7);
     M.pairs.push({ ...row, col: r.col, setup: r.setup, lbl: r.lbl, why: r.why, trend: r.trend, rsi: r.rsi, volR: r.volR, bp3: r.bp3,
@@ -225,15 +235,18 @@ export async function runMarket({ bnGet, prev, notify, log, bnName }) {
       st: gs ? { n: gs.n, w: gs.w, avg: +(gs.ret / gs.n * 100).toFixed(2) } : null, pst: ps ? { n: ps.n, w: ps.w, avg: +(ps.ret / ps.n * 100).toFixed(2) } : null });
     if (r.col === 'g' && prevCol[x.s] !== 'g') {
       if (r.tgt > x.p && r.stop < x.p && !M.open.some(o => o.s === x.s)) M.open.push({ s: x.s, setup: r.setup, t: now, entry: x.p, tgt: r.tgt, stop: r.stop });
-      if (x.qv >= 5e6 && (!M.noted[x.s] || now - M.noted[x.s] > NOTE_COOL)) notes.push({ x, r });
+      const good = gain != null && gain >= GOOD && rrr != null && rrr >= MIN_RR && (x.p >= 1 || gain >= HIGH);
+      if (good && x.qv >= 5e6 && (!M.noted[x.s] || now - M.noted[x.s] > NOTE_COOL)) notes.push({ x, r, gain, risk });
     }
   }
   for (const k of Object.keys(M.noted)) if (now - M.noted[k] > 7 * 24 * H) delete M.noted[k];
   // bildirimler (en çok 3)
-  for (const { x, r } of notes.slice(0, 3)) {
+  notes.sort((a, b) => b.gain - a.gain);
+  for (const { x, r, gain, risk } of notes.slice(0, 3)) {
     M.noted[x.s] = now;
-    await notify(`${x.b}/TRY yeşil: ${r.lbl}`, `Fiyat: ${fmtP(x.p)} TL\n${r.why}\nHedef: ${fmtP(r.tgt)} · Zarar kes: ${fmtP(r.stop)}\nYatırım tavsiyesi değildir.`, ['green_circle']);
+    await notify(`${x.b}/TRY: olası kazanç +%${gain.toFixed(1).replace('.', ',')}`, `Fiyat: ${fmtP(x.p)} TL\n${r.why}\nSatış hedefi: ${fmtP(r.tgt)} (+%${gain.toFixed(1).replace('.', ',')})\nZarar kes: ${fmtP(r.stop)} (−%${risk.toFixed(1).replace('.', ',')})\nYatırım tavsiyesi değildir.`, ['green_circle']);
   }
+  M.hidden = hidden;
   const cnt = { g: 0, y: 0, r: 0 }; for (const p of M.pairs) if (cnt[p.col] != null) cnt[p.col]++;
   log('renkler:', JSON.stringify(cnt), 'açık sinyal:', M.open.length);
   return M;

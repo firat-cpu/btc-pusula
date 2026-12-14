@@ -377,7 +377,7 @@ async function main() {
   if (snap && S.live) { decide(S.live, snap.p24, snap.c, snap.t); log('ara kontrol:', snap.mins, 'dk, p1', snap.p.toFixed(3), 'p24', snap.p24.toFixed(3)) }
   if (!firstRun) {
     const newTr = S.live.tr.slice(Math.max(0, S.live.tr.length - (S.live.n - before)));
-    for (const q of newTr.slice(-3)) {
+    for (const q of process.env.BTC_NOTIFY === '1' ? newTr.slice(-3) : []) {
       const buy = q[1] === 1, conf = buy ? q[4] : 1 - q[4];
       await notify(`BTC Pusula: ${buy ? 'AL' : 'SAT'} (sanal)`,
         `${buy ? 'Sanal alım' : 'Sanal satış'}: ${tl(q[3])}\nFiyat: ${tl(q[2])}\n24 saatlik ${buy ? 'yükseliş' : 'düşüş'} ihtimali: %${Math.round(conf * 100)}\nGerçek para değil, deneme.`,
@@ -398,6 +398,6 @@ async function main() {
   S.updated = Date.now(); S.srcName = S.src === 'binance' ? bnName() : (SRC_NAMES[S.src] || S.src); S.topic = CFG.topic;
   fs.writeFileSync(FILE, JSON.stringify(S));
   log('kaydedildi', (fs.statSync(FILE).size / 1024).toFixed(1) + ' KB', 'tahmin1', S.tot, 'tahmin24', S.tot24, 'işlem', S.live.n);
-  if (firstRun) await notify('BTC Pusula bulutta çalışıyor', 'Kurulum tamam. Her 10 dakikada piyasayı kontrol edecek, her saat öğrenecek. Sanal alım veya satış olunca buraya bildirim gelecek.', ['rocket']);
+  if (firstRun) await notify('BTC Pusula bulutta çalışıyor', 'Kurulum tamam. Her 10 dakikada piyasayı kontrol edecek, her saat öğrenecek. Olası kazancı yüksek bir fırsat çıkınca buraya bildirim gelecek.', ['rocket']);
 }
 main().catch(e => { console.error('HATA:', e.message); process.exit(1) });

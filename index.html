@@ -304,7 +304,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
 <section id="set">
 <style>#set ol{padding-inline-start:22px;margin:6px 0}#set li{padding:4px 0}.topic{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--soft);padding:12px;margin:10px 0}.topic code{font-size:18px;font-weight:700;overflow-wrap:anywhere}</style>
 <h2>Bildirimler</h2>
-<p>Sanal alım veya satış olunca telefonuna bildirim gelsin:</p>
+<p>Olası kazancı en az %3 olan yeşil bir fırsat çıkınca telefonuna bildirim gelsin (kuruşluk coinlerde en az %10):</p>
 <ol>
 <li>Play Store'dan <b>ntfy</b> uygulamasını indir.</li>
 <li>Uygulamada <b>+</b> düğmesine dokun.</li>
@@ -618,9 +618,9 @@ function renderList(){
   $('chips').innerHTML=[['all','Hepsi',MK.pairs.length],['g','Yeşil',cnt.g],['y','Sarı',cnt.y],['r','Kırmızı',cnt.r]].map(([k,n,c])=>`<button type="button" data-f="${k}" aria-pressed="${filt===k}">${k!=='all'?`<i style="background:var(--${k})"></i>`:''}${n} ${c}</button>`).join('');
   let L=MK.pairs.filter(p=>(filt==='all'||p.col===filt)&&(!q||p.b.includes(q)));
   const many=L.length>40&&!showAll&&!q;if(many)L=L.slice(0,40);
-  $('list').innerHTML=L.length?L.map(p=>`<button class="pr" type="button" data-s="${esc(p.s)}"><span class="nm">${esc(p.b)}<small>/TRY</small></span><span class="px ${esc(p.col)}">${fmtP(p.p)}<span class="ch">${pc(+p.ch||0,2)}</span></span><span class="lb">${esc(p.lbl||'')}</span></button>`).join(''):'<p class="mute" style="padding:16px 0">Bu filtrede çift yok.</p>';
+  $('list').innerHTML=L.length?L.map(p=>`<button class="pr" type="button" data-s="${esc(p.s)}"><span class="nm">${esc(p.b)}<small>/TRY</small></span><span class="px ${esc(p.col)}">${fmtP(p.p)}<span class="ch">${pc(+p.ch||0,2)}</span></span><span class="lb">${esc(p.lbl||'')}${p.gain!=null&&p.col!=='r'?` · hedef ${pc(p.gain,1)}`:''}</span></button>`).join(''):'<p class="mute" style="padding:16px 0">Bu filtrede çift yok.</p>';
   $('more').hidden=!many;
-  $('mupd').textContent=`${MK.src||'Binance TR'} · ${MK.pairs.length} TL çifti · son kontrol ${hm(MK.at)}`;
+  $('mupd').textContent=`${MK.src||'Binance TR'} · ${MK.pairs.length} TL çifti · son kontrol ${hm(MK.at)}`+(MK.hidden?` · ${MK.hidden} kuruşluk çift gizli (olası kazancı %10'un altında)`:'');
 }
 function openSheet(s){if(!MK||!MK.pairs.some(x=>x.s===s))return;curSym=s;$('sheet').hidden=false;document.body.style.overflow='hidden';$('sheet').scrollTop=0;renderSheet(s,true)}
 function closeSheet(){curSym=null;$('sheet').hidden=true;document.body.style.overflow=''}
@@ -635,6 +635,7 @@ function renderSheet(s,withChart){
   if(p.brk!=null)R.push(['--acc','Kırılım',`${fmtP(p.brk)} üstünde kapanırsa al`]);
   if(p.tgt!=null)R.push(['--up','Satış',`${fmtP(p.tgt)} olunca sat`]);
   if(p.stop!=null)R.push(['--r','Zarar kes',`${fmtP(p.stop)} altına inerse sat`]);
+  if(p.gain!=null)R.push(['--up','Olası kazanç',`${pc(p.gain,1)}`+(p.risk!=null?` · olası kayıp −%${String(p.risk.toFixed(1)).replace('.',',')}`:'')]);
   $('splan').innerHTML=R.map(r=>`<div><i style="background:var(${r[0]})"></i><span>${r[1]}</span><b>${esc(r[2])}</b></div>`).join('');
   const st=p.st,ps=p.pst,I=[];
   if(p.trend)I.push(`Grafik: ${TRN[p.trend]||p.trend}`);if(p.rsi!=null)I.push(`RSI ${nf.format(p.rsi)}`);if(p.volR!=null)I.push(`hacim normalin ${nf2.format(p.volR)} katı`);
