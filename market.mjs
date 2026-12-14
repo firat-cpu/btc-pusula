@@ -7,6 +7,7 @@ const H = 3600000;
 const MIN_QV = 1e6;            // 24 saatlik TL hacmi bundan düşükse önerme
 const HOLD = 72;               // sinyal sonucu için en fazla 72 saat bekle
 const NOTE_COOL = 6 * H;       // aynı çift için bildirim arası
+const FEE = 0.004;             // alış + satış komisyonu (yaklaşık %0,2 + %0,2)
 
 const nfCache = {};
 export function fmtP(p) {
@@ -128,11 +129,11 @@ export function analyze(K, cur, qv, stats) {
   }
   if (r.tgt == null && r.col !== 'r') r.tgt = R1 > cur ? R1 : R2;
   if (r.stop == null && r.buy != null) r.stop = Math.min(r.buy, S1) - 0.8 * a;
-  // öğrenme: bu kurulum son zamanlarda tutmuyorsa yeşili sarıya çek
+  // öğrenme: bu kurulum geçmişte komisyon sonrası kâr ettirmediyse yeşili sarıya çek
   const st = stats && stats[r.setup];
-  if (r.col === 'g' && st && st.n >= 20 && st.w / st.n < 0.45) {
+  if (r.col === 'g' && st && st.n >= 20 && st.ret / st.n - FEE <= 0) {
     r.col = 'y'; r.lbl = 'Temkinli · ' + r.lbl.replace('Alınabilir · ', '');
-    r.why += ` Ama bu tür sinyal geçmişte sadece %${Math.round(st.w / st.n * 100)} tuttu, o yüzden temkinliyim.`;
+    r.why += ` Ama bu tür sinyal geçmişte komisyon düşünce kâr ettirmedi, o yüzden temkinliyim.`;
   }
   return {
     ...r, trend, rsi: +rsi.toFixed(1), atr: a, volR: +volR.toFixed(2), bp3: bp3 != null ? +bp3.toFixed(3) : null,
@@ -215,12 +216,13 @@ export async function runMarket({ bnGet, prev, notify, log, bnName }) {
     const r = K && K.length >= 120 ? analyze(K.slice(-400), x.p, x.qv, M.stats) : null;
     const row = { s: x.s, b: x.b, p: x.p, ch: +x.ch.toFixed(2), qv: Math.round(x.qv) };
     if (!r) { M.pairs.push({ ...row, col: 'n', lbl: 'Veri yetersiz', why: 'Bu çift için yeterli grafik verisi yok.' }); continue }
+    if (r.setup === 'hacim') { M.pairs.push({ ...row, col: 'r', setup: 'hacim', lbl: r.lbl, why: r.why }); continue }
     const ps = M.pst[x.s] && M.pst[x.s][r.setup], gs = M.stats[r.setup];
     const rr = (v) => v == null ? null : +(+v).toPrecision(7);
     M.pairs.push({ ...row, col: r.col, setup: r.setup, lbl: r.lbl, why: r.why, trend: r.trend, rsi: r.rsi, volR: r.volR, bp3: r.bp3,
       buy: rr(r.buy), brk: rr(r.brk), tgt: rr(r.tgt), stop: rr(r.stop),
       lv: { s1: rr(r.lv.s1), s2: rr(r.lv.s2), r1: rr(r.lv.r1), r2: rr(r.lv.r2) }, tl: r.tl,
-      st: gs ? { n: gs.n, w: gs.w } : null, pst: ps ? { n: ps.n, w: ps.w } : null });
+      st: gs ? { n: gs.n, w: gs.w, avg: +(gs.ret / gs.n * 100).toFixed(2) } : null, pst: ps ? { n: ps.n, w: ps.w, avg: +(ps.ret / ps.n * 100).toFixed(2) } : null });
     if (r.col === 'g' && prevCol[x.s] !== 'g') {
       if (r.tgt > x.p && r.stop < x.p && !M.open.some(o => o.s === x.s)) M.open.push({ s: x.s, setup: r.setup, t: now, entry: x.p, tgt: r.tgt, stop: r.stop });
       if (x.qv >= 5e6 && (!M.noted[x.s] || now - M.noted[x.s] > NOTE_COOL)) notes.push({ x, r });

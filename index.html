@@ -639,8 +639,9 @@ function renderSheet(s,withChart){
   const st=p.st,ps=p.pst,I=[];
   if(p.trend)I.push(`Grafik: ${TRN[p.trend]||p.trend}`);if(p.rsi!=null)I.push(`RSI ${nf.format(p.rsi)}`);if(p.volR!=null)I.push(`hacim normalin ${nf2.format(p.volR)} katı`);
   let t=I.join(' · ')+'.';
-  if(st&&st.n)t+=` Bu tür sinyal geçmişte ${pp(st.w/st.n)} tuttu (${st.n} kez).`;
-  if(ps&&ps.n)t+=` Bu çiftte: ${pp(ps.w/ps.n)} (${ps.n} kez).`;
+  const av=x=>x.avg!=null?`, ortalama ${pc(x.avg,2)}`:'';
+  if(st&&st.n)t+=` Bu tür sinyal geçmişte ${st.n} kez çıktı: ${pp(st.w/st.n)} hedefe ulaştı${av(st)}.`;
+  if(ps&&ps.n)t+=` Bu çiftte ${ps.n} kez: ${pp(ps.w/ps.n)}${av(ps)}.`;
   $('sinfo2').textContent=t;
   if(withChart)drawPair(p);
 }
