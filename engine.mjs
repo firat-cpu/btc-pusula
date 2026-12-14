@@ -316,6 +316,8 @@ async function tlMarket(K) {
   try {
     const tr = (await getJSON('https://api.btcturk.com/api/v2/trades?pairSymbol=BTCTRY&last=1000')).data;
     if (Array.isArray(tr) && tr.length) {
+      const sides = {}; for (const x of tr) sides[String(x.side)] = (sides[String(x.side)] || 0) + 1;
+      log('BtcTurk işlem örneği:', tr.length, JSON.stringify(sides), JSON.stringify(tr.slice(0, 2)).slice(0, 400));
       const list = tr.map(x => ({ tl: +x.price * +x.amount, buy: String(x.side).toLowerCase() === 'buy', t: +x.date })).filter(x => x.tl > 0);
       const ts = list.map(x => x.t).filter(Boolean);
       M.bt = M.bt || {}; M.bt.flow = flow(list); M.bt.span = ts.length ? (Math.max(...ts) - Math.min(...ts)) / 60000 : null;
