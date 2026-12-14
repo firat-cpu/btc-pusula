@@ -454,8 +454,9 @@ function renderTL(){
   const bnF=exOf('binance').tk/100,btF=exOf('btcturk').tk/100;
   const bnAsk=K&&K.ask,btAsk=Bt.ask||(Bt.book&&Bt.book.ask);
   const bnCost=bnAsk?bnAsk*(1+bnF):null,btCost=btAsk?btAsk*(1+btF):null;
-  const btQ=Bt.q24,bnQ=B.q24,btBp=Bt.flow&&Bt.flow.bp,btSp=Bt.book&&Bt.book.spread,btImb=Bt.book&&Bt.book.imb;
-  const rows=[['Alış fiyatı',bnAsk,btAsk,v=>tl(v),'lo'],['Komisyon dahil maliyet',bnCost,btCost,v=>tl(v),'lo'],['Alış-satış farkı',K&&K.spread,btSp,v=>fp(v),'lo'],['24 saat TL hacim',bnQ,btQ,v=>mn(v),'hi'],['Alıcı baskısı',bp,btBp,v=>pp(v),''],['Defter dengesi',K&&K.imb,btImb,v=>(v>=0?'alış ':'satış ')+pp(Math.abs(v)),'']];
+  const c24=C.find(k=>k.t>=S.last-23*H),chg24=c24&&C.length?(C[C.length-1].c/c24.o-1)*100:null;
+  const btQ=Bt.q24,bnQ=B.q24,btSp=Bt.book&&Bt.book.spread,btImb=Bt.book&&Bt.book.imb;
+  const rows=[['Alış fiyatı',bnAsk,btAsk,v=>tl(v),'lo'],['Komisyon dahil maliyet',bnCost,btCost,v=>tl(v),'lo'],['Alış-satış farkı',K&&K.spread,btSp,v=>fp(v),'lo'],['24 saat TL hacim',bnQ,btQ,v=>mn(v),'hi'],['24 saat değişim',chg24,Bt.chg,v=>pc(v,2),''],['Defter dengesi',K&&K.imb,btImb,v=>(v>=0?'alış ':'satış ')+pp(Math.abs(v)),'']];
   const bnN=B.name||'Binance';$('tcmph').textContent=`${bnN} mi, BtcTurk mu?`;
   $('tcmp').innerHTML=`<div class="h"></div><div class="h">${bnN}</div><div class="h">BtcTurk</div>`+rows.map(([n,a,b,f,best])=>{const ok=a!=null&&b!=null&&isFinite(a)&&isFinite(b);const wa=ok&&best&&(best==='lo'?a<b:a>b),wb=ok&&best&&(best==='lo'?b<a:b>a);return `<div>${n}</div><div class="${wa?'w':''}">${a!=null&&isFinite(a)?f(a):'—'}</div><div class="${wb?'w':''}">${b!=null&&isFinite(b)?f(b):'—'}</div>`}).join('');
   if(bnCost&&btCost){const cheap=bnCost<=btCost?bnN:'BtcTurk',d=Math.abs(bnCost/btCost-1)*100,save=Math.abs(bnCost-btCost)/((bnCost+btCost)/2)*10000;
