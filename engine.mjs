@@ -61,7 +61,17 @@ async function bnGet(path) {
   }
   throw err || new Error('binance yok');
 }
-const bnName = () => bnOk && bnOk.h.includes('binance.me') ? 'Binance TR' : 'Binance';
+let bnType = null;
+const bnName = () => (bnOk && bnOk.h.includes('binance.me')) || bnType === 1 ? 'Binance TR' : 'Binance';
+async function checkBnType() {
+  try {
+    const d = await getJSON('https://www.binance.tr/open/v1/common/symbols');
+    const list = (d && d.data && (d.data.list || d.data)) || [];
+    const x = Array.isArray(list) ? list.find(z => z.symbol === 'BTC_TRY') : null;
+    bnType = x ? +x.type : null;
+    log('Binance TR BTC_TRY tipi:', bnType, x ? JSON.stringify(x).slice(0, 200) : 'bulunamadı');
+  } catch (e) { log('Binance TR sembol listesi alınamadı:', e.message) }
+}
 const SOURCES = {
   async binance(start) {
     const out = []; let s = start;
@@ -257,7 +267,9 @@ function flow(list) {
   return { buckets: b, bTL, sTL, n: list.length, bp: (bTL + sTL) > 0 ? bTL / (bTL + sTL) : null };
 }
 async function tlMarket(K) {
-  const M = { at: Date.now(), errs: [] };
+  await checkBnType();
+  if (bnType == null && S.tl && S.tl.bnType != null) bnType = S.tl.bnType;
+  const M = { at: Date.now(), errs: [], bnType, host: bnOk && bnOk.h };
   const done = K.filter(k => k.t + H <= Date.now() - 5000);
   const last = done[done.length - 1];
   const sum = (a, f) => a.reduce((x, k) => x + f(k), 0);
