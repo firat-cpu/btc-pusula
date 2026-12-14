@@ -29,18 +29,80 @@ svg text{fill:var(--mute);font:12px Archivo,system-ui,sans-serif}
 <body>
 <main>
 
-<header id="top">
+<header id="app">
 <style>
-#top{padding:18px 0 14px}#top h1{font-size:38px}
-.live{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);margin-top:8px}
+#app{padding:16px 0 0;position:sticky;top:0;background:var(--bg);z-index:5}
+#app h1{font-size:32px}
+.live{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);margin-top:6px}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--mute);flex:none}.dot.on{background:var(--up)}.dot.err{background:var(--dn)}
-.price{font-size:clamp(42px,12vw,68px);margin-top:16px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;margin-top:12px;border-bottom:3px solid var(--ink)}
+.tabs a{display:block;text-align:center;padding:12px 4px;font-weight:800;font-stretch:112%;font-size:18px;color:var(--mute);text-decoration:none}
+.tabs a[aria-current=page]{color:var(--ink);background:var(--soft);box-shadow:inset 0 -4px 0 var(--acc)}
 </style>
-<h1>BTC Pusula</h1>
-<p class="mute" style="margin:4px 0 0">Bulutta 7/24 çalışan, sanal parayla kendini eğiten Bitcoin tahmincisi</p>
+<h1>Pusula</h1>
 <div class="live"><span class="dot" id="dot"></span><span id="status">Bağlanıyor…</span></div>
+<nav class="tabs"><a href="#piyasa" id="tP" aria-current="page">TL Piyasa</a><a href="#btc" id="tB">BTC Pusula</a></nav>
+</header>
+
+<div id="vP">
+<style>
+:root{--g:#0a8a43;--y:#f0b400;--r:#e5243b}
+@media(prefers-color-scheme:dark){:root{--g:#21b864;--y:#f5c22e;--r:#ff4d62}}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:14px 0 10px}
+.chips button{flex:none;min-height:40px;border-radius:20px;border:2px solid var(--line);padding:0 14px;font-size:15px;background:var(--bg)}
+.chips button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.chips i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:6px;vertical-align:1px}
+#q{margin-bottom:6px}
+.pr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 0;min-height:64px;font-weight:400}
+.pr .nm{font-size:19px;font-weight:800;font-stretch:112%}.pr .nm small{font-size:14px;color:var(--mute);font-weight:600}
+.pr .lb{grid-column:1;font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr .px{grid-row:1/3;grid-column:2;min-width:7.5em;text-align:center;padding:9px 10px;border-radius:8px;font-weight:800;font-size:17px;font-variant-numeric:tabular-nums;color:#fff}
+.px.g{background:var(--g)}.px.y{background:var(--y);color:#1a1300}.px.r{background:var(--r)}.px.n{background:var(--mute)}
+.pr .ch{font-size:12px;display:block;font-weight:600;opacity:.9}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin:14px 0}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:6px}
+</style>
+<div class="chips" id="chips"></div>
+<input id="q" type="search" placeholder="Ara: USDT, BTC…" autocomplete="off">
+<div id="list"><p class="mute" style="padding:20px 0">Piyasa yükleniyor…</p></div>
+<button id="more" type="button" style="width:100%;margin-top:12px" hidden>Tümünü göster</button>
+<div class="legend"><span><i style="background:var(--g)"></i>Yeşil: alınabilir</span><span><i style="background:var(--y)"></i>Sarı: bekle, plan var</span><span><i style="background:var(--r)"></i>Kırmızı: şimdilik uzak dur</span></div>
+<p class="small mute" id="mupd"></p>
+<p class="small mute">Bir çifte dokun: grafiği, nedeni ve planı açılır. Yatırım tavsiyesi değildir.</p>
+</div>
+
+<div id="sheet" hidden>
+<style>
+#sheet{position:fixed;inset:0;background:var(--bg);z-index:20;overflow-y:auto;overscroll-behavior:contain}
+#sheet .in{max-width:760px;margin:0 auto;padding:12px 18px 40px}
+.shtop{display:flex;align-items:center;gap:12px;position:sticky;top:0;background:var(--bg);padding:6px 0;z-index:2}
+.shtop b{font-size:22px;font-stretch:112%}
+.stbox{border-radius:12px;padding:16px;margin:10px 0 12px;color:#fff}
+.stbox.g{background:var(--g)}.stbox.y{background:var(--y);color:#1a1300}.stbox.r{background:var(--r)}.stbox.n{background:var(--mute)}
+.stbox .t{font-size:26px;font-weight:800;font-stretch:112%;line-height:1.1}.stbox .pp{font-size:16px;margin-top:4px;font-weight:600;opacity:.95}
+.why{font-size:18px;line-height:1.45;margin:0 0 12px}
+.plan{margin:12px 0}.plan div{display:grid;grid-template-columns:auto 5.5em minmax(0,1fr);gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line);font-size:16px}.plan b{text-align:end}
+.plan i{width:12px;height:12px;border-radius:3px;display:block}.plan b{font-variant-numeric:tabular-nums}
+#dchart text{font-size:11px}#dchart{overflow:visible}
+</style>
+<div class="in">
+<div class="shtop"><button id="close" type="button">← Geri</button><b id="shn"></b></div>
+<div class="stbox" id="stbox"><div class="t" id="stt"></div><div class="pp" id="stp"></div></div>
+<p class="why" id="swhy"></p>
+<svg id="dchart" width="100%" height="300" role="img" aria-label="Fiyat grafiği, destek ve direnç çizgileriyle"></svg>
+<p class="small mute" id="dleg"></p>
+<div class="plan" id="splan"></div>
+<p class="small" id="sinfo2"></p>
+<p class="small mute">Grafik 1 saatlik mumlardır. Çizgileri Pusula kendisi çizdi. Yatırım tavsiyesi değildir.</p>
+</div>
+</div>
+
+<div id="vB" hidden>
+<header id="top">
+<style>#top{padding:14px 0 6px}.price{font-size:clamp(42px,12vw,68px);margin-top:4px}</style>
+<div class="small mute">BTC / TL</div>
 <div class="num price" id="price">—</div>
-<div class="row"><span id="chg" class="mute">24 saat: —</span><span class="mute small">BTC / TL</span></div>
+<div class="row"><span id="chg" class="mute">24 saat: —</span></div>
 </header>
 
 <section id="pred">
@@ -106,6 +168,8 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
 <p class="small" id="readyMsg" style="margin-top:10px"></p>
 </section>
 
+<details class="more"><summary class="num">Daha fazla ayrıntı</summary>
+<style>.more{border-top:4px solid var(--ink);margin-top:8px;padding-top:6px}.more>summary{font-size:22px;padding:12px 0;min-height:44px}</style>
 <section id="tlp">
 <style>
 .lead{font-size:20px;font-weight:700;line-height:1.3;margin:6px 0 12px}
@@ -252,6 +316,8 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
 <p class="small mute">Bunları değiştirmek istersen bana yazman yeterli.</p>
 </section>
 
+</details>
+</div>
 <p class="small mute">Bu bir deneme ve öğrenme aracıdır, yatırım tavsiyesi değildir. Kripto paralarda gerçek para kaybedebilirsin.</p>
 </main>
 
@@ -327,6 +393,7 @@ async function loadState(){
 }
 async function refresh(first){
   if(busy)return;busy=true;
+  loadMarket();
   try{await loadState();showStatus()}
   catch(e){
     if(!S)status('Bulut henüz ilk çalışmasını yapmadı ya da veri alınamadı. Birkaç dakika sonra yenile.','err');
@@ -531,8 +598,95 @@ function renderEx(){
   }).join('');
 }
 
+/* ---------- TL piyasa listesi ---------- */
+const MARKET_URL=`https://raw.githubusercontent.com/${OWNER}/${REPO}/data/market.json`;
+let MK=null,filt='all',showAll=false,curSym=null;
+const COLN={g:'yeşil',y:'sarı',r:'kırmızı',n:'gri'};
+const COLT={g:'YEŞİL · ALINABİLİR',y:'SARI · BEKLE',r:'KIRMIZI · UZAK DUR',n:'VERİ YOK'};
+const TRN={up:'yükseliş trendi',down:'düşüş trendi',side:'yatay'};
+const fpc={};
+function fmtP(p){if(p==null||!isFinite(p))return '—';const d=p>=1000?0:p>=100?2:p>=10?3:p>=.1?4:p>=.01?5:8;fpc[d]=fpc[d]||new Intl.NumberFormat('tr-TR',{minimumFractionDigits:Math.min(d,2),maximumFractionDigits:d});return fpc[d].format(p)}
+const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function loadMarket(){
+  try{const d=await getJSON(MARKET_URL+'?t='+Date.now(),15000);if(d&&Array.isArray(d.pairs)){const first=!MK;MK=d;renderList();if(curSym){if(first)openSheet(curSym);else renderSheet(curSym,false)}}}
+  catch(e){if(!MK)$('list').innerHTML='<p class="mute" style="padding:20px 0">Piyasa verisi henüz hazır değil. Birkaç dakika sonra tekrar bak.</p>'}
+}
+function renderList(){
+  if(!MK)return;
+  const q=$('q').value.trim().toUpperCase(),cnt={g:0,y:0,r:0};
+  MK.pairs.forEach(p=>{if(cnt[p.col]!=null)cnt[p.col]++});
+  $('chips').innerHTML=[['all','Hepsi',MK.pairs.length],['g','Yeşil',cnt.g],['y','Sarı',cnt.y],['r','Kırmızı',cnt.r]].map(([k,n,c])=>`<button type="button" data-f="${k}" aria-pressed="${filt===k}">${k!=='all'?`<i style="background:var(--${k})"></i>`:''}${n} ${c}</button>`).join('');
+  let L=MK.pairs.filter(p=>(filt==='all'||p.col===filt)&&(!q||p.b.includes(q)));
+  const many=L.length>40&&!showAll&&!q;if(many)L=L.slice(0,40);
+  $('list').innerHTML=L.length?L.map(p=>`<button class="pr" type="button" data-s="${esc(p.s)}"><span class="nm">${esc(p.b)}<small>/TRY</small></span><span class="px ${esc(p.col)}">${fmtP(p.p)}<span class="ch">${pc(+p.ch||0,2)}</span></span><span class="lb">${esc(p.lbl||'')}</span></button>`).join(''):'<p class="mute" style="padding:16px 0">Bu filtrede çift yok.</p>';
+  $('more').hidden=!many;
+  $('mupd').textContent=`${MK.src||'Binance TR'} · ${MK.pairs.length} TL çifti · son kontrol ${hm(MK.at)}`;
+}
+function openSheet(s){if(!MK||!MK.pairs.some(x=>x.s===s))return;curSym=s;$('sheet').hidden=false;document.body.style.overflow='hidden';$('sheet').scrollTop=0;renderSheet(s,true)}
+function closeSheet(){curSym=null;$('sheet').hidden=true;document.body.style.overflow=''}
+function renderSheet(s,withChart){
+  const p=MK.pairs.find(x=>x.s===s);if(!p)return;
+  $('shn').textContent=p.b+'/TRY';
+  $('stbox').className='stbox '+p.col;$('stt').textContent=COLT[p.col]||'';
+  $('stp').textContent=`${fmtP(p.p)} TL · 24 saat ${pc(+p.ch||0,2)}`;
+  $('swhy').innerHTML=`<b>Neden ${COLN[p.col]||''}?</b> ${esc(p.why||'')}`;
+  const R=[];
+  if(p.buy!=null)R.push(['--g','Alış',p.col==='g'?`şimdi (${fmtP(p.buy)} civarı)`:`${fmtP(p.buy)} olursa al`]);
+  if(p.brk!=null)R.push(['--acc','Kırılım',`${fmtP(p.brk)} üstünde kapanırsa al`]);
+  if(p.tgt!=null)R.push(['--up','Satış',`${fmtP(p.tgt)} olunca sat`]);
+  if(p.stop!=null)R.push(['--r','Zarar kes',`${fmtP(p.stop)} altına inerse sat`]);
+  $('splan').innerHTML=R.map(r=>`<div><i style="background:var(${r[0]})"></i><span>${r[1]}</span><b>${esc(r[2])}</b></div>`).join('');
+  const st=p.st,ps=p.pst,I=[];
+  if(p.trend)I.push(`Grafik: ${TRN[p.trend]||p.trend}`);if(p.rsi!=null)I.push(`RSI ${nf.format(p.rsi)}`);if(p.volR!=null)I.push(`hacim normalin ${nf2.format(p.volR)} katı`);
+  let t=I.join(' · ')+'.';
+  if(st&&st.n)t+=` Bu tür sinyal geçmişte ${pp(st.w/st.n)} tuttu (${st.n} kez).`;
+  if(ps&&ps.n)t+=` Bu çiftte: ${pp(ps.w/ps.n)} (${ps.n} kez).`;
+  $('sinfo2').textContent=t;
+  if(withChart)drawPair(p);
+}
+async function drawPair(p){
+  const el=$('dchart');el.innerHTML='<text x="0" y="20">Grafik yükleniyor…</text>';$('dleg').textContent='';
+  let K;
+  try{const d=await binGet(`/api/v3/klines?symbol=${encodeURIComponent(p.s)}&interval=1h&limit=96`);K=d.map(q=>({t:+q[0],o:+q[1],h:+q[2],l:+q[3],c:+q[4]}))}
+  catch(e){el.innerHTML='<text x="0" y="20">Grafik bu telefona yüklenemedi. Plan aşağıda.</text>';return}
+  if(curSym!==p.s||!K.length)return;
+  const W=Math.max(280,el.clientWidth||340),Hh=300,L=4,Rt=W-112,T=10,B=Hh-22;
+  const cur=K[K.length-1].c;
+  let lo=Math.min(...K.map(k=>k.l)),hi=Math.max(...K.map(k=>k.h));
+  const lines=[[p.lv&&p.lv.s1,'Destek','--g','6 4'],[p.lv&&p.lv.r1,'Direnç','--r','6 4'],[p.buy,'Alış','--g',''],[p.brk,'Kırılım','--acc','3 3'],[p.tgt,'Satış','--up',''],[p.stop,'Zarar kes','--r','2 3']].filter(x=>x[0]!=null&&isFinite(x[0])&&Math.abs(x[0]/cur-1)<.15);
+  for(const x of lines){lo=Math.min(lo,x[0]);hi=Math.max(hi,x[0])}
+  const pad=(hi-lo)*.06||cur*.01;lo-=pad;hi+=pad;
+  const n=K.length,step=(Rt-L)/n,X=i=>L+step*(i+.5),Y=v=>B-(v-lo)/(hi-lo)*(B-T);
+  const bw=Math.max(1,step*.62);
+  let g=K.map((k,i)=>{const up=k.c>=k.o,col=up?'var(--up)':'var(--dn)',y1=Y(Math.max(k.o,k.c)),y2=Y(Math.min(k.o,k.c));return `<line x1="${X(i)}" x2="${X(i)}" y1="${Y(k.h)}" y2="${Y(k.l)}" stroke="${col}" stroke-width="1"/><rect x="${X(i)-bw/2}" y="${y1}" width="${bw}" height="${Math.max(1,y2-y1)}" fill="${col}"/>`}).join('');
+  const t0=K[0].t,tN=K[n-1].t,XT=t=>L+(t-t0)/H*step+step/2;
+  for(const [key,col] of [['sup','--g'],['res','--r']]){const a=p.tl&&p.tl[key];if(!a)continue;const f=t=>a[1]+(a[3]-a[1])*(t-a[0])/(a[2]-a[0]);const ta=Math.max(a[0],t0),tb=tN+3*H;g+=`<line x1="${XT(ta)}" y1="${Y(f(ta))}" x2="${Math.min(Rt,XT(tb))}" y2="${Y(f(Math.min(tb,t0+(Rt-L)/step*H)))}" stroke="var(${col})" stroke-width="2.5" opacity=".85"/>`}
+  // seviye çizgileri ve etiketler (çakışmasın)
+  const lab=lines.map(x=>({v:x[0],n:x[1],c:x[2],d:x[3],y:Y(x[0])})).sort((a,b)=>a.y-b.y);
+  for(let i=1;i<lab.length;i++)if(lab[i].y-lab[i-1].y<15)lab[i].y=lab[i-1].y+15;
+  for(const x of lab)g+=`<line x1="${L}" x2="${Rt}" y1="${Y(x.v)}" y2="${Y(x.v)}" stroke="var(${x.c})" stroke-width="${x.d?1.5:2}" ${x.d?`stroke-dasharray="${x.d}"`:''}/><text x="${Rt+4}" y="${x.y+4}" style="fill:var(${x.c});font-weight:700">${x.n} ${fmtP(x.v)}</text>`;
+  g+=`<line x1="${L}" x2="${Rt}" y1="${Y(cur)}" y2="${Y(cur)}" stroke="var(--ink)" stroke-width="1" stroke-dasharray="1 3"/>`;
+  g+=`<text x="${L}" y="${Hh-6}">${dm(t0)}</text><text x="${Rt}" y="${Hh-6}" text-anchor="end">Şimdi</text>`;
+  el.innerHTML=g;
+  $('dleg').textContent='Yeşil kesikli: destek · Kırmızı kesikli: direnç · Kalın çizgiler: trend çizgileri · Noktalı: şu anki fiyat';
+}
+
 /* ---------- olaylar ---------- */
 $('exr').addEventListener('click',loadAsks);
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button[data-f]');if(!b)return;filt=b.dataset.f;renderList()});
+$('q').addEventListener('input',renderList);
+$('more').addEventListener('click',()=>{showAll=true;renderList()});
+$('list').addEventListener('click',e=>{const b=e.target.closest('.pr');if(b)location.hash=b.dataset.s});
+$('close').addEventListener('click',()=>{if(decodeURIComponent(location.hash.slice(1))===curSym)history.back();else closeSheet()});
+function route(){
+  const h=decodeURIComponent(location.hash.slice(1)),btc=h==='btc';
+  $('vP').hidden=btc;$('vB').hidden=!btc;
+  $('tP').setAttribute('aria-current',btc?'false':'page');$('tB').setAttribute('aria-current',btc?'page':'false');
+  if(/^[A-Z0-9]+TRY$/.test(h)){if(MK)openSheet(h);else curSym=h}else if(curSym)closeSheet();
+  if(btc&&S)render();
+}
+window.addEventListener('hashchange',route);
+route();
 $('copyT').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(S&&S.topic||'');$('copyT').textContent='Kopyalandı'}catch(e){$('copyT').textContent='Elle kopyala'}setTimeout(()=>$('copyT').textContent='Kopyala',2500)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 setInterval(()=>refresh(),180000);

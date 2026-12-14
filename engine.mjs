@@ -1,6 +1,7 @@
 // BTC Pusula bulut motoru: her saat GitHub Actions tarafından çalıştırılır.
 // state.json okur, yeni saatleri işler, sanal işlem yapar, bildirim gönderir, state.json yazar.
 import fs from 'node:fs';
+import { runMarket } from './market.mjs';
 
 const H = 3600000, SYM = 'BTCTRY', FILE = 'state.json';
 const CFG = {
@@ -62,7 +63,7 @@ async function bnGet(path) {
   throw err || new Error('binance yok');
 }
 let bnType = null;
-const bnName = () => (bnOk && bnOk.h.includes('binance.me')) || bnType === 1 ? 'Binance TR' : (process.env.BN_LABEL || 'Binance');
+const bnName = () => (bnOk && bnOk.h.includes('binance.me')) || bnType === 1 ? 'Binance TR' : (process.env.BN_LABEL || 'Binance TR');
 async function checkBnType() {
   try {
     const d = await getJSON('https://www.binance.tr/open/v1/common/symbols');
@@ -108,7 +109,7 @@ const SOURCES = {
     return a.filter(x => x.t >= start);
   }
 };
-const SRC_NAMES = { binance: 'Binance', btcturk: 'BtcTurk', coingecko: 'CoinGecko' };
+const SRC_NAMES = { binance: 'Binance TR', btcturk: 'BtcTurk', coingecko: 'CoinGecko' };
 async function klines(start, prefer) {
   const order = [prefer, 'binance', 'btcturk', 'coingecko'].filter((v, i, a) => v && a.indexOf(v) === i);
   for (const id of order) {
@@ -386,6 +387,13 @@ async function main() {
     if (S.ready && !wasReady) await notify('BTC Pusula: hazır görünüyor', 'Gerçek paraya hazırlık şartlarının hepsi sağlandı. Yine de küçük miktarla başla.', ['white_check_mark']);
   }
   try { S.tl = await tlMarket(Kall) } catch (e) { log('TL analizi hatası:', e.message) }
+  // tüm TL çiftleri: grafik okuma, renk ve plan
+  try {
+    let prevM = null; try { prevM = JSON.parse(fs.readFileSync('market.json', 'utf8')) } catch { }
+    const MK = await runMarket({ bnGet, prev: prevM, notify, log, bnName });
+    fs.writeFileSync('market.json', JSON.stringify(MK));
+    log('market.json', (fs.statSync('market.json').size / 1024).toFixed(1) + ' KB', MK.pairs.length, 'çift');
+  } catch (e) { log('TL çiftleri analizi hatası:', e.message) }
   if (S.bt) S.bt.tr = S.bt.tr.slice(-60);
   S.updated = Date.now(); S.srcName = S.src === 'binance' ? bnName() : (SRC_NAMES[S.src] || S.src); S.topic = CFG.topic;
   fs.writeFileSync(FILE, JSON.stringify(S));

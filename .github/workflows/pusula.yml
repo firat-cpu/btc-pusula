@@ -23,6 +23,7 @@ jobs:
         run: |
           git fetch origin data --depth=1 || true
           git show origin/data:state.json > state.json 2>/dev/null || rm -f state.json
+          git show origin/data:market.json > market.json 2>/dev/null || rm -f market.json
 
       - name: Pusula'yı çalıştır
         env:
@@ -36,10 +37,11 @@ jobs:
       - name: Durumu kaydet
         run: |
           mkdir -p /tmp/out && cp state.json /tmp/out/
+          if [ -f market.json ]; then cp market.json /tmp/out/; fi
           cd /tmp/out
           git init -q -b data
           git config user.name "pusula-bot"
           git config user.email "pusula-bot@users.noreply.github.com"
-          git add state.json
+          git add -A
           git commit -q -m "durum $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
