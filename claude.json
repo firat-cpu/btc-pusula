@@ -1,0 +1,83 @@
+{
+ "at": 1797677463544,
+ "summary": "Bugün piyasa genel olarak yükselişte: BTC %5,3, ETH %8,9 arttı, coinlerin çoğu artıda. Ama BTC bu yıl çok düştü ve son saatte satışlar ağır basıyor, yani bu kısa bir toparlanma da olabilir. Şimdilik net bir alım fırsatı yok; fiyatların aşağıdaki alış seviyelerine gelmesini bekle.",
+ "picks": [
+  {
+   "s": "FLOKITRY",
+   "verdict": "BEKLE",
+   "note": "Yükselişe geçti ama alım hacmi zayıf; 0,000825 üstünde 1 saat daha kalırsa alınabilir. Alış 0,000836 / hedef 0,001007 / zarar kes 0,000809, 1.000 TL ile hedefte ~200 TL kâr."
+  },
+  {
+   "s": "TONTRY",
+   "verdict": "BEKLE",
+   "note": "Fiyat desteğe yakın ama hacim düşük ve bu ay TON ekibinden üst düzey ayrılıklar oldu. 74,21'de tutunursa alış 74,21 / hedef 79,77 / zarar kes 73,10, 1.000 TL ile hedefte ~71 TL kâr."
+  },
+  {
+   "s": "INITTRY",
+   "verdict": "BEKLE",
+   "note": "Bugün %17 yükseldi, kovalama. 14,60'a gerilerse alış 14,60 / hedef 17,02 / zarar kes 13,91, 1.000 TL ile hedefte ~161 TL kâr."
+  },
+  {
+   "s": "EOSTRY",
+   "verdict": "BEKLE",
+   "note": "Yukarı çıkmaya çalışıyor ama gücü zayıf. 30,29 civarında tutunursa alış 30,29 / hedef 32,95 / zarar kes 29,54, 1.000 TL ile hedefte ~83 TL kâr."
+  },
+  {
+   "s": "GENIUSTRY",
+   "verdict": "BEKLE",
+   "note": "Bugün %13,8 düştü, dip henüz belli değil. 12,40'ta tutunursa alış 12,40 / hedef 13,75 / zarar kes 12,13, 1.000 TL ile hedefte ~104 TL kâr."
+  },
+  {
+   "s": "OMTRY",
+   "verdict": "BEKLE",
+   "note": "Piyasa yükselirken %5,5 düştü ve geçmişte büyük çöküş yaşamış riskli bir coin. 2,87'de tutunursa alış 2,87 / hedef 3,27 / zarar kes 2,78, 1.000 TL ile hedefte ~135 TL kâr."
+  },
+  {
+   "s": "MMTTRY",
+   "verdict": "BEKLE",
+   "note": "Bugün %29 yükseldi, şu an almak için geç. 7,55'e gerilerse alış 7,55 / hedef 10,15 / zarar kes 7,13, 1.000 TL ile hedefte ~339 TL kâr."
+  },
+  {
+   "s": "ONETRY",
+   "verdict": "UZAK DUR",
+   "note": "Harmony ağını kapatıp ONE'ı Ethereum'a taşımayı planlıyor, Ağustos'ta da büyük bir saldırı yaşandı. Bu belirsizlik bitene kadar uzak dur."
+  }
+ ],
+ "positions": [
+  {
+   "s": "ALLOTRY",
+   "advice": "TUT",
+   "note": "%17 kârda ve hedefe (9,89) yakın; 8,80 altına inerse kârı alıp çık."
+  },
+  {
+   "s": "LISTATRY",
+   "advice": "TUT",
+   "note": "%12 kârda, hedef 7,08; 5,29 altına inerse kârı alıp çık."
+  },
+  {
+   "s": "DOGSTRY",
+   "advice": "TUT",
+   "note": "%4,7 kârda; hedef 0,001232, 0,001043 altına inerse sat."
+  },
+  {
+   "s": "SPELLTRY",
+   "advice": "TUT",
+   "note": "%3,5 kârda; hedef 0,00299, 0,002488 altına inerse sat."
+  },
+  {
+   "s": "THETRY",
+   "advice": "TUT",
+   "note": "%3 kârda ve yükseliş sürüyor; hedef 1,212, 1,038 altına inerse sat."
+  },
+  {
+   "s": "GENIUSTRY",
+   "advice": "TUT",
+   "note": "%2,4 kârda; hedef 13,73, 12,04 altına inerse sat."
+  },
+  {
+   "s": "PARTITRY",
+   "advice": "SAT",
+   "note": "Piyasa yükselirken %6,7 düştü ve düşüşte; girişe yakınken zararsız çıkmak daha iyi."
+  }
+ ]
+}
